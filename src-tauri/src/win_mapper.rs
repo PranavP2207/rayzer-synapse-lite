@@ -75,6 +75,12 @@ impl MouseRemapper {
 
     pub fn set_enabled(&self, val: bool) {
         self.enabled.store(val, Ordering::Relaxed);
+        #[cfg(windows)]
+        if let Some(state) = win_impl::HOOK_STATE.get() {
+            if let Ok(mut map) = state.suppressed.lock() {
+                map.clear();
+            }
+        }
     }
 
     pub fn stop(&self) {
@@ -105,7 +111,7 @@ mod win_impl {
     use windows_sys::Win32::Foundation::{CloseHandle, BOOL, HWND, LPARAM, LRESULT, WPARAM};
     use windows_sys::Win32::Graphics::Dwm::{DwmGetWindowAttribute, DWMWA_CLOAKED};
     use windows_sys::Win32::System::Threading::{
-        AttachThreadInput, GetCurrentThreadId, OpenProcess, QueryFullProcessImageNameW,
+        GetCurrentThreadId, OpenProcess, QueryFullProcessImageNameW,
         PROCESS_QUERY_LIMITED_INFORMATION,
     };
     use windows_sys::Win32::UI::Input::KeyboardAndMouse::{
@@ -115,7 +121,7 @@ mod win_impl {
         MOUSEEVENTF_XUP, MOUSEINPUT,
     };
     use windows_sys::Win32::UI::WindowsAndMessaging::{
-        CallNextHookEx, DispatchMessageW, EnumWindows, GetForegroundWindow,
+        BringWindowToTop, CallNextHookEx, DispatchMessageW, EnumWindows, GetForegroundWindow,
         GetMessageW, GetWindow, GetWindowLongPtrW, GetWindowTextLengthW, GetWindowThreadProcessId,
         IsIconic, IsWindowVisible, PeekMessageW, SetForegroundWindow, SetWindowsHookExW,
         ShowWindow, TranslateMessage, UnhookWindowsHookEx, GWL_EXSTYLE, GW_OWNER, KBDLLHOOKSTRUCT,
@@ -127,12 +133,13 @@ mod win_impl {
 
     const HWHEEL_DEBOUNCE: Duration = Duration::from_millis(180);
     const CYCLE_SESSION_TIMEOUT: Duration = Duration::from_millis(3500);
+    const KEY_REPEAT_STALE_TIMEOUT: Duration = Duration::from_secs(2);
 
     pub struct HookState {
         pub config: Arc<RwLock<AppConfig>>,
         pub enabled: Arc<AtomicBool>,
         pub tx: mpsc::Sender<(ActionConfig, TriggerPhase)>,
-        pub suppressed: Mutex<HashMap<String, ActionConfig>>,
+        pub suppressed: Mutex<HashMap<String, (ActionConfig, Instant)>>,
         pub last_hwheel: Mutex<Instant>,
     }
 
@@ -220,19 +227,16 @@ mod win_impl {
             if IsIconic(hwnd) != 0 {
                 ShowWindow(hwnd, SW_RESTORE);
             }
-            let fg = GetForegroundWindow();
-            let cur_tid = GetCurrentThreadId();
-            let fg_tid = if !fg.is_null() {
-                GetWindowThreadProcessId(fg, std::ptr::null_mut())
-            } else {
-                0
-            };
-            let attached = fg_tid != 0 && fg_tid != cur_tid && AttachThreadInput(fg_tid, cur_tid, 1) != 0;
-            let ok = SetForegroundWindow(hwnd) != 0;
-            if attached {
-                AttachThreadInput(fg_tid, cur_tid, 0);
+            // First try direct foreground switch without tangling thread input queues
+            let _ = BringWindowToTop(hwnd);
+            if SetForegroundWindow(hwnd) != 0 && GetForegroundWindow() == hwnd {
+                return true;
             }
-            ok
+            // Windows 11 Foreground Lock fallback: send an Alt key-up event to unlock SetForegroundWindow
+            send_inputs(&[make_key_input(0x12, true)]);
+            let _ = BringWindowToTop(hwnd);
+            let ok = SetForegroundWindow(hwnd) != 0;
+            ok || GetForegroundWindow() == hwnd
         }
     }
 
@@ -345,9 +349,11 @@ mod win_impl {
                 ActionConfig::SwitchApp => {
                     let fg = unsafe { GetForegroundWindow() as isize };
                     let wins = list_switchable_windows();
-                    if let Some((other, _)) = wins.into_iter().find(|(h, _)| *h != fg) {
-                        activate_window(other);
-                    } else {
+                    let switched = wins
+                        .into_iter()
+                        .find(|(h, _)| *h != fg)
+                        .is_some_and(|(other, _)| activate_window(other));
+                    if !switched {
                         send_key_combo(&[0x12, 0x09]); // Alt+Tab fallback
                     }
                 }
@@ -426,16 +432,27 @@ mod win_impl {
         if !state.enabled.load(Ordering::Relaxed) {
             return None;
         }
-        let fg = unsafe { GetForegroundWindow() };
-        let exe = get_exe_for_hwnd(fg);
-        let cfg = state.config.read().ok()?;
+        // Never block WH_MOUSE_LL if config is briefly being saved
+        let cfg = state.config.try_read().ok()?;
+        let exe = if cfg.per_app_bindings.is_empty() {
+            None
+        } else {
+            let fg = unsafe { GetForegroundWindow() };
+            get_exe_for_hwnd(fg)
+        };
         resolve_binding_for_app(&cfg, trigger, exe.as_deref())
     }
 
-    fn handle_trigger(state: &HookState, trigger: &str, is_down: bool, is_up: bool) -> bool {
+    fn handle_trigger(
+        state: &HookState,
+        trigger: &str,
+        is_down: bool,
+        is_up: bool,
+        is_keyboard: bool,
+    ) -> bool {
         if is_up {
             if let Ok(mut map) = state.suppressed.lock() {
-                if let Some(prev) = map.remove(trigger) {
+                if let Some((prev, _)) = map.remove(trigger) {
                     if matches!(prev, ActionConfig::Hotkey { hold: true, .. }) {
                         let _ = state.tx.send((prev, TriggerPhase::Up));
                     }
@@ -445,14 +462,19 @@ mod win_impl {
             return false;
         }
         if is_down && state.enabled.load(Ordering::Relaxed) {
-            if let Ok(map) = state.suppressed.lock() {
-                if map.contains_key(trigger) {
-                    return true; // swallow OS key auto-repeat
+            // Only keyboard keys produce OS key auto-repeat; never lock out mouse buttons if UP was missed
+            if is_keyboard {
+                if let Ok(map) = state.suppressed.lock() {
+                    if let Some((_, ts)) = map.get(trigger) {
+                        if ts.elapsed() < KEY_REPEAT_STALE_TIMEOUT {
+                            return true; // swallow OS key auto-repeat
+                        }
+                    }
                 }
             }
             if let Some(action) = resolve_active(state, trigger) {
                 if let Ok(mut map) = state.suppressed.lock() {
-                    map.insert(trigger.to_string(), action.clone());
+                    map.insert(trigger.to_string(), (action.clone(), Instant::now()));
                 }
                 let _ = state.tx.send((action, TriggerPhase::Down));
                 return true;
@@ -462,42 +484,62 @@ mod win_impl {
     }
 
     unsafe extern "system" fn mouse_proc(code: i32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
-        if code >= 0 {
-            if let Some(state) = HOOK_STATE.get() {
-                let info = &*(lparam as *const MSLLHOOKSTRUCT);
-                if (info.flags & LLMHF_INJECTED) == 0 {
-                    let msg = wparam as u32;
-                    if msg == WM_XBUTTONDOWN || msg == WM_XBUTTONUP {
-                        let xbtn = ((info.mouseData >> 16) & 0xFFFF) as u16;
-                        let trig = if xbtn == XBUTTON1 {
-                            Some("xbutton1")
-                        } else if xbtn == XBUTTON2 {
-                            Some("xbutton2")
-                        } else {
-                            None
-                        };
-                        if let Some(t) = trig {
-                            if handle_trigger(state, t, msg == WM_XBUTTONDOWN, msg == WM_XBUTTONUP) {
-                                return 1;
-                            }
-                        }
-                    } else if msg == WM_MBUTTONDOWN || msg == WM_MBUTTONUP {
-                        if handle_trigger(state, "middle", msg == WM_MBUTTONDOWN, msg == WM_MBUTTONUP) {
+        // Fast-path: ignore WM_MOUSEMOVE, left/right clicks, and vertical scroll with zero overhead
+        let msg = wparam as u32;
+        if code < 0
+            || !matches!(
+                msg,
+                WM_XBUTTONDOWN | WM_XBUTTONUP | WM_MBUTTONDOWN | WM_MBUTTONUP | WM_MOUSEHWHEEL
+            )
+        {
+            return CallNextHookEx(std::ptr::null_mut(), code, wparam, lparam);
+        }
+
+        if let Some(state) = HOOK_STATE.get() {
+            let info = &*(lparam as *const MSLLHOOKSTRUCT);
+            if (info.flags & LLMHF_INJECTED) == 0 {
+                if msg == WM_XBUTTONDOWN || msg == WM_XBUTTONUP {
+                    let xbtn = ((info.mouseData >> 16) & 0xFFFF) as u16;
+                    let trig = if xbtn == XBUTTON1 {
+                        Some("xbutton1")
+                    } else if xbtn == XBUTTON2 {
+                        Some("xbutton2")
+                    } else {
+                        None
+                    };
+                    if let Some(t) = trig {
+                        if handle_trigger(
+                            state,
+                            t,
+                            msg == WM_XBUTTONDOWN,
+                            msg == WM_XBUTTONUP,
+                            false,
+                        ) {
                             return 1;
                         }
-                    } else if msg == WM_MOUSEHWHEEL && state.enabled.load(Ordering::Relaxed) {
-                        let delta = ((info.mouseData >> 16) & 0xFFFF) as i16;
-                        if delta != 0 {
-                            let trig = if delta > 0 { "hwheel_right" } else { "hwheel_left" };
-                            if let Some(action) = resolve_active(state, trig) {
-                                if let Ok(mut last) = state.last_hwheel.lock() {
-                                    if last.elapsed() > HWHEEL_DEBOUNCE {
-                                        *last = Instant::now();
-                                        let _ = state.tx.send((action, TriggerPhase::Down));
-                                    }
+                    }
+                } else if msg == WM_MBUTTONDOWN || msg == WM_MBUTTONUP {
+                    if handle_trigger(
+                        state,
+                        "middle",
+                        msg == WM_MBUTTONDOWN,
+                        msg == WM_MBUTTONUP,
+                        false,
+                    ) {
+                        return 1;
+                    }
+                } else if msg == WM_MOUSEHWHEEL && state.enabled.load(Ordering::Relaxed) {
+                    let delta = ((info.mouseData >> 16) & 0xFFFF) as i16;
+                    if delta != 0 {
+                        let trig = if delta > 0 { "hwheel_right" } else { "hwheel_left" };
+                        if let Some(action) = resolve_active(state, trig) {
+                            if let Ok(mut last) = state.last_hwheel.lock() {
+                                if last.elapsed() > HWHEEL_DEBOUNCE {
+                                    *last = Instant::now();
+                                    let _ = state.tx.send((action, TriggerPhase::Down));
                                 }
-                                return 1; // always suppress raw hwheel when bound
                             }
+                            return 1; // always suppress raw hwheel when bound
                         }
                     }
                 }
@@ -518,6 +560,7 @@ mod win_impl {
                         &trig,
                         msg == WM_KEYDOWN || msg == WM_SYSKEYDOWN,
                         msg == WM_KEYUP || msg == WM_SYSKEYUP,
+                        true,
                     ) {
                         return 1;
                     }

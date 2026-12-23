@@ -101,7 +101,7 @@ impl RazerLightingController {
 
     fn with_reprobe<F>(&self, mut op: F) -> bool
     where
-        F: FnMut(&[RazerDeviceInfo]) -> bool,
+        F: FnMut(&[RazerDeviceInfo]) -> (bool, bool),
     {
         let Ok(mut g) = self.inner.lock() else {
             return false;
@@ -114,30 +114,41 @@ impl RazerLightingController {
                 }
             }
         }
-        if !g.devices.is_empty() && op(&g.devices) {
-            return true;
+        if !g.devices.is_empty() {
+            let (ok, device_responded) = op(&g.devices);
+            if ok {
+                return true;
+            }
+            // Do not re-probe and flood the mouse if it already responded (e.g. NotSupported)
+            if device_responded {
+                return false;
+            }
         }
-        // Re-probe once on failure (unplug/replug or wireless wake)
+        // Re-probe once on transport/IO failure (unplug/replug or wireless wake)
         g.devices = probe_razer_devices(g.product_id, g.mice_only);
         if let Some(tx) = g.forced_tx_id {
             for d in &mut g.devices {
                 d.transaction_id = tx;
             }
         }
-        !g.devices.is_empty() && op(&g.devices)
+        !g.devices.is_empty() && op(&g.devices).0
     }
 
     pub fn set_device_mode(&self, mode: DeviceMode) -> bool {
         self.with_reprobe(|devices| {
             let mut ok_any = false;
+            let mut responded_any = false;
             for dev in devices {
                 if let Ok(pkt) = cmd_set_device_mode(mode, dev.transaction_id, dev.feature_report_len) {
-                    if send_razer_command(&dev.path, &pkt, 15, 6).is_some_and(|r| r.ok()) {
-                        ok_any = true;
+                    if let Some(r) = send_razer_command(&dev.path, &pkt, 15, 6) {
+                        responded_any = true;
+                        if r.ok() {
+                            ok_any = true;
+                        }
                     }
                 }
             }
-            ok_any
+            (ok_any, responded_any)
         })
     }
 
@@ -196,12 +207,17 @@ impl RazerLightingController {
 
         let ok = self.with_reprobe(|devices| {
             let mut ok_any = false;
+            let mut responded_any = false;
             for dev in devices {
-                if apply_effect_to_device(dev, effect, led) {
+                let (ok_d, resp_d) = apply_effect_to_device(dev, effect, led);
+                if ok_d {
                     ok_any = true;
                 }
+                if resp_d {
+                    responded_any = true;
+                }
             }
-            ok_any
+            (ok_any, responded_any)
         });
 
         if ok {
@@ -213,22 +229,32 @@ impl RazerLightingController {
     }
 }
 
-fn send_brightness_to_devices(devices: &[RazerDeviceInfo], pct: u8, led: LedId) -> bool {
+fn send_brightness_to_devices(devices: &[RazerDeviceInfo], pct: u8, led: LedId) -> (bool, bool) {
     let mut ok_any = false;
+    let mut responded_any = false;
     for dev in devices {
+        // Known single-zone mice like DeathAdder Essential (0x0098) use LedId::Logo directly
+        let target_led = if led == LedId::Zero && dev.product_id == 0x0098 {
+            LedId::Logo
+        } else {
+            led
+        };
         if let Ok(pkt) = cmd_chroma_brightness(
             pct,
-            led,
+            target_led,
             StorageMode::VarStore,
             dev.transaction_id,
             dev.feature_report_len,
         ) {
-            if send_razer_command(&dev.path, &pkt, 15, 6).is_some_and(|r| r.ok()) {
-                ok_any = true;
-                continue;
+            if let Some(r) = send_razer_command(&dev.path, &pkt, 15, 6) {
+                responded_any = true;
+                if r.ok() {
+                    ok_any = true;
+                    continue;
+                }
             }
         }
-        if led == LedId::Zero {
+        if target_led == LedId::Zero {
             let mut zone_hit = false;
             for &z in &FALLBACK_LED_ZONES {
                 if let Ok(pkt_z) = cmd_chroma_brightness(
@@ -238,8 +264,11 @@ fn send_brightness_to_devices(devices: &[RazerDeviceInfo], pct: u8, led: LedId) 
                     dev.transaction_id,
                     dev.feature_report_len,
                 ) {
-                    if send_razer_command(&dev.path, &pkt_z, 15, 6).is_some_and(|r| r.ok()) {
-                        zone_hit = true;
+                    if let Some(r) = send_razer_command(&dev.path, &pkt_z, 15, 6) {
+                        responded_any = true;
+                        if r.ok() {
+                            zone_hit = true;
+                        }
                     }
                 }
             }
@@ -248,7 +277,12 @@ fn send_brightness_to_devices(devices: &[RazerDeviceInfo], pct: u8, led: LedId) 
                 continue;
             }
         }
-        for &z in &FALLBACK_LED_ZONES {
+        let classic_zones: &[LedId] = if target_led == LedId::Zero {
+            &FALLBACK_LED_ZONES
+        } else {
+            &[target_led]
+        };
+        for &z in classic_zones {
             if let Ok(pkt2) = cmd_classic_brightness(
                 pct,
                 z,
@@ -256,29 +290,47 @@ fn send_brightness_to_devices(devices: &[RazerDeviceInfo], pct: u8, led: LedId) 
                 dev.transaction_id,
                 dev.feature_report_len,
             ) {
-                if send_razer_command(&dev.path, &pkt2, 15, 6).is_some_and(|r| r.ok()) {
-                    ok_any = true;
+                if let Some(r) = send_razer_command(&dev.path, &pkt2, 15, 6) {
+                    responded_any = true;
+                    if r.ok() {
+                        ok_any = true;
+                    }
                 }
             }
         }
     }
-    ok_any
+    (ok_any, responded_any)
 }
 
-fn apply_effect_to_device(dev: &RazerDeviceInfo, effect: LightingEffect, led: LedId) -> bool {
+fn apply_effect_to_device(
+    dev: &RazerDeviceInfo,
+    effect: LightingEffect,
+    led: LedId,
+) -> (bool, bool) {
+    let mut responded_any = false;
+    // Known single-zone mice like DeathAdder Essential (0x0098) use LedId::Logo directly
+    let target_led = if led == LedId::Zero && dev.product_id == 0x0098 {
+        LedId::Logo
+    } else {
+        led
+    };
+
     if let Ok(pkt) = cmd_chroma_effect(
         effect,
-        led,
+        target_led,
         StorageMode::VarStore,
         dev.transaction_id,
         dev.feature_report_len,
     ) {
-        if send_razer_command(&dev.path, &pkt, 15, 6).is_some_and(|r| r.ok()) {
-            return true;
+        if let Some(r) = send_razer_command(&dev.path, &pkt, 15, 6) {
+            responded_any = true;
+            if r.ok() {
+                return (true, true);
+            }
         }
     }
 
-    if led == LedId::Zero {
+    if target_led == LedId::Zero {
         let mut zone_hit = false;
         for &z in &FALLBACK_LED_ZONES {
             if let Ok(pkt) = cmd_chroma_effect(
@@ -288,37 +340,52 @@ fn apply_effect_to_device(dev: &RazerDeviceInfo, effect: LightingEffect, led: Le
                 dev.transaction_id,
                 dev.feature_report_len,
             ) {
-                if send_razer_command(&dev.path, &pkt, 15, 6).is_some_and(|r| r.ok()) {
-                    zone_hit = true;
+                if let Some(r) = send_razer_command(&dev.path, &pkt, 15, 6) {
+                    responded_any = true;
+                    if r.ok() {
+                        zone_hit = true;
+                    }
                 }
             }
         }
         if zone_hit {
-            return true;
+            return (true, true);
         }
     }
 
     if let Ok(classic_pkt) = cmd_classic_effect(effect, dev.transaction_id, dev.feature_report_len) {
-        if send_razer_command(&dev.path, &classic_pkt, 15, 6).is_some_and(|r| r.ok()) {
-            return true;
+        if let Some(r) = send_razer_command(&dev.path, &classic_pkt, 15, 6) {
+            responded_any = true;
+            if r.ok() {
+                return (true, true);
+            }
         }
     }
 
     // Older non-matrix LED fallback (Class 0x03, Cmd 0x00 / 0x01 / 0x02)
     let mut non_matrix_ok = false;
-    let zones: &[LedId] = if led == LedId::Zero { &FALLBACK_LED_ZONES } else { &[led] };
+    let zones: &[LedId] = if target_led == LedId::Zero {
+        &FALLBACK_LED_ZONES
+    } else {
+        &[target_led]
+    };
     for &z in zones {
         match effect {
             LightingEffect::Off => {
                 if let Ok(p) = cmd_classic_led_state(false, z, StorageMode::VarStore, dev.transaction_id, dev.feature_report_len) {
-                    if send_razer_command(&dev.path, &p, 15, 6).is_some_and(|r| r.ok()) {
-                        non_matrix_ok = true;
+                    if let Some(r) = send_razer_command(&dev.path, &p, 15, 6) {
+                        responded_any = true;
+                        if r.ok() {
+                            non_matrix_ok = true;
+                        }
                     }
                 }
             }
             other => {
                 if let Ok(p) = cmd_classic_led_state(true, z, StorageMode::VarStore, dev.transaction_id, dev.feature_report_len) {
-                    let _ = send_razer_command(&dev.path, &p, 15, 4);
+                    if send_razer_command(&dev.path, &p, 15, 4).is_some() {
+                        responded_any = true;
+                    }
                 }
                 let maybe_rgb = match other {
                     LightingEffect::Static(c)
@@ -329,7 +396,9 @@ fn apply_effect_to_device(dev: &RazerDeviceInfo, effect: LightingEffect, led: Le
                 };
                 if let Some(c) = maybe_rgb {
                     if let Ok(p) = cmd_classic_led_rgb(c, z, StorageMode::VarStore, dev.transaction_id, dev.feature_report_len) {
-                        let _ = send_razer_command(&dev.path, &p, 15, 4);
+                        if send_razer_command(&dev.path, &p, 15, 4).is_some() {
+                            responded_any = true;
+                        }
                     }
                 }
                 let mode_id = match other {
@@ -340,14 +409,17 @@ fn apply_effect_to_device(dev: &RazerDeviceInfo, effect: LightingEffect, led: Le
                     _ => 0x00,
                 };
                 if let Ok(p) = cmd_classic_led_mode(mode_id, z, StorageMode::VarStore, dev.transaction_id, dev.feature_report_len) {
-                    if send_razer_command(&dev.path, &p, 15, 6).is_some_and(|r| r.ok()) {
-                        non_matrix_ok = true;
+                    if let Some(r) = send_razer_command(&dev.path, &p, 15, 6) {
+                        responded_any = true;
+                        if r.ok() {
+                            non_matrix_ok = true;
+                        }
                     }
                 }
             }
         }
     }
-    non_matrix_ok
+    (non_matrix_ok, responded_any)
 }
 
 // --- Windows HID Backend ---
@@ -590,6 +662,8 @@ fn send_razer_command(
     }
 
     unsafe { CloseHandle(handle) };
+    // Match RazerAppEngine's sleepTimeBetweenOut pacing (5 ms) so mi_00 firmware never gets flooded
+    sleep(Duration::from_millis(5));
     last_resp
 }
 

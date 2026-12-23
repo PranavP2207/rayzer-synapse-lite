@@ -16,12 +16,19 @@ Built from static analysis of Razer Protocol 2.5 HID framing in `RazerAppEngine`
 ## Quick Start (Windows)
 
 1. Close Razer Synapse (and disable it in Task Manager → Startup Apps).
-2. Check that your Razer mouse is detected:
+2. Launch the **graphical Settings UI** directly:
+   ```powershell
+   python razer_lite.py ui
+   ```
+   - **Mouse Buttons tab:** Click buttons directly on the mouse diagram, assign friendly actions (Switch App, Cycle Open Apps, Task View, Virtual Desktops, Focus App, Hold/Tap Hotkeys, Media, Mouse Actions, Cycle RGB), and manage per-app overrides.
+   - **RGB Lighting tab:** Live preview bar, color picker + quick swatches, brightness slider, speed/direction, zone selector, and preset management.
+   - **Settings & Startup tab:** One-click Windows Startup toggle, mouse-only filter, and quick links to `config.json` / `razer_lite.log`.
+3. Launch the silent background tray daemon + mouse remapper:
+   - Double-click **`razer_lite.pyw`** (no console window), or run `python razer_lite.py daemon`.
+   - **Double-click the tray icon** (or right-click → **Open Settings UI...**) anytime to open the Settings window. Closing the Settings window exits the UI cleanly so it uses zero background UI memory while the tray remapper keeps running and auto-reloads saved changes within 1 second.
+4. *(Optional)* Use the CLI directly for scripting or quick checks:
    ```powershell
    python razer_lite.py probe
-   ```
-3. Test mouse lighting patterns from the terminal:
-   ```powershell
    python razer_lite.py light static "#00FF88" --brightness 80
    python razer_lite.py light spectrum
    python razer_lite.py light breathing                     # random-color breathing
@@ -31,15 +38,8 @@ Built from static analysis of Razer Protocol 2.5 HID framing in `RazerAppEngine`
    python razer_lite.py light off
    python razer_lite.py brightness 60
    ```
-4. Launch the silent background tray app + mouse button remapper:
-   - Double-click **`razer_lite.pyw`** (no console window), or run `python razer_lite.py daemon`.
-   - Right-click the system tray icon to switch lighting patterns, set brightness, pause/resume remapping, open/reload `config.json`, or quit.
-   - Diagnostics and errors are logged to `razer_lite.log`.
 5. *(Optional)* Auto-start silently on Windows login:
-   ```powershell
-   install_startup.bat
-   ```
-   Remove anytime with `install_startup.bat uninstall`.
+   - Click **Enable Windows Startup** in the Settings UI, or run `install_startup.bat` (remove anytime with `install_startup.bat uninstall`).
 
 ## Configuring Button Mappings (`config.json`)
 

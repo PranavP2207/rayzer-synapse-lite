@@ -27,6 +27,7 @@ class TrayDelegate(Protocol):
     def set_brightness(self, pct: int) -> None: ...
     def is_remapping_enabled(self) -> bool: ...
     def toggle_remapping(self) -> None: ...
+    def open_settings_ui(self) -> None: ...
     def reload_config(self) -> None: ...
     def shutdown(self) -> None: ...
 
@@ -163,6 +164,7 @@ if sys.platform == "win32":
     kernel32.GetModuleHandleW.restype = wintypes.HMODULE
 
 
+ID_OPEN_UI = 1000
 ID_TOGGLE_REMAP = 1001
 ID_RELOAD_CONFIG = 1002
 ID_OPEN_CONFIG = 1003
@@ -212,7 +214,7 @@ class TrayApp:
                         self._show_menu(hwnd)
                         return 0
                     if lparam == WM_LBUTTONDBLCLK:
-                        self._open_config()
+                        self._delegate.open_settings_ui()
                         return 0
                 elif msg == WM_DESTROY:
                     user32.PostQuitMessage(0)
@@ -244,7 +246,7 @@ class TrayApp:
         nid.uFlags = NIF_MESSAGE | NIF_ICON | NIF_TIP
         nid.uCallbackMessage = WM_TRAYICON
         nid.hIcon = wc.hIcon
-        nid.szTip = "Rayzer Synapse Lite (No Synapse)"
+        nid.szTip = "Rayzer Synapse Lite (Double-click for Settings)"
         self._nid = nid
         self._add_tray_icon()
 
@@ -280,6 +282,7 @@ class TrayApp:
             user32.AppendMenuW(bright_sub, MF_STRING, ID_BRIGHTNESS_BASE + idx, label)
 
         remap_flags = MF_STRING | (MF_CHECKED if self._delegate.is_remapping_enabled() else 0)
+        user32.AppendMenuW(menu, MF_STRING, ID_OPEN_UI, "Open Settings UI...")
         user32.AppendMenuW(menu, remap_flags, ID_TOGGLE_REMAP, "Button Remapping Enabled")
         user32.AppendMenuW(menu, MF_SEPARATOR, 0, None)
         user32.AppendMenuW(menu, MF_POPUP, light_sub, "Mouse Lighting Pattern")
@@ -299,7 +302,9 @@ class TrayApp:
         user32.PostMessageW(hwnd, WM_NULL, 0, 0)
         user32.DestroyMenu(menu)
 
-        if cmd == ID_TOGGLE_REMAP:
+        if cmd == ID_OPEN_UI:
+            self._delegate.open_settings_ui()
+        elif cmd == ID_TOGGLE_REMAP:
             self._delegate.toggle_remapping()
         elif cmd == ID_OPEN_CONFIG:
             self._open_config()

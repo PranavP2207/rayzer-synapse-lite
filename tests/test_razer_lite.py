@@ -245,5 +245,52 @@ class TestMapperAndTrayAndConfig(unittest.TestCase):
         self.assertEqual(razer_lite.main(["--config", str(cfg_path), "check-config"]), 0)
 
 
+class TestSettingsUiLogic(unittest.TestCase):
+    def test_action_ui_round_trips(self):
+        from win_ui import action_dict_to_ui_state, summarize_action, ui_state_to_action_dict
+
+        samples = [
+            {"type": "passthrough"},
+            {"type": "switch_app"},
+            {"type": "cycle_apps", "direction": "next"},
+            {"type": "cycle_apps", "direction": "prev"},
+            {"type": "task_view"},
+            {"type": "desktop_prev"},
+            {"type": "desktop_next"},
+            {"type": "lighting_next"},
+            {"type": "hotkey", "keys": "ctrl+shift+t", "hold": True},
+            {"type": "focus_app", "exe": "Code.exe", "launch": "code"},
+            {"type": "media", "command": "vol_up"},
+            {"type": "mouse", "command": "double_click"},
+        ]
+        for action in samples:
+            ui_state = action_dict_to_ui_state(action)
+            rebuilt = ui_state_to_action_dict(ui_state)
+            self.assertEqual(rebuilt, action)
+            self.assertTrue(len(summarize_action(action)) > 0)
+
+    def test_ui_rejects_invalid_hotkey_and_empty_focus_exe(self):
+        from win_ui import ui_state_to_action_dict
+
+        with self.assertRaises(ValueError):
+            ui_state_to_action_dict({"ui_type": "hotkey", "keys": "ctrl+notakey"})
+        with self.assertRaises(ValueError):
+            ui_state_to_action_dict({"ui_type": "focus_app", "exe": "   "})
+
+    def test_daemon_reload_config_updates_snapshot_safely(self):
+        with tempfile.TemporaryDirectory() as td:
+            cfg_path = Path(td) / "config.json"
+            cfg = razer_lite.load_config(cfg_path)
+            daemon = razer_lite.DaemonApp(cfg_path, cfg)
+            self.assertEqual(daemon.get_config_snapshot()["bindings"]["xbutton1"]["type"], "switch_app")
+
+            # Simulate Settings UI saving a new binding
+            updated = razer_lite.load_config(cfg_path)
+            updated["bindings"]["xbutton1"] = {"type": "task_view"}
+            razer_lite.save_config_atomic(cfg_path, updated)
+            daemon.reload_config()
+            self.assertEqual(daemon.get_config_snapshot()["bindings"]["xbutton1"]["type"], "task_view")
+
+
 if __name__ == "__main__":
     unittest.main()

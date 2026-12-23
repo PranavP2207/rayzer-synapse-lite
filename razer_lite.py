@@ -16,6 +16,7 @@ import ctypes
 import json
 import logging
 import os
+import subprocess
 import sys
 import tempfile
 import threading
@@ -255,6 +256,15 @@ class DaemonApp:
         self._dispatcher = ActionDispatcher(on_lighting_next=self.cycle_lighting)
         self.remapper = MouseRemapper(get_config=self.get_config_snapshot, dispatcher=self._dispatcher)
         self._stopped = False
+        self._stop_watch = threading.Event()
+        self._ui_proc: Optional[subprocess.Popen] = None
+        self._last_mtime_ns: int = self._read_mtime_ns()
+
+    def _read_mtime_ns(self) -> int:
+        try:
+            return self._path.stat().st_mtime_ns
+        except OSError:
+            return 0
 
     def get_config_snapshot(self) -> Dict[str, Any]:
         # Pointer read under Python GIL — never blocks WH_MOUSE_LL on disk I/O
@@ -272,6 +282,28 @@ class DaemonApp:
 
     def toggle_remapping(self) -> None:
         self.remapper.enabled = not self.remapper.enabled
+
+    def open_settings_ui(self) -> None:
+        """Launch the Settings UI in its own process so closing it frees all tkinter RAM."""
+        with self._lock:
+            if self._ui_proc is not None and self._ui_proc.poll() is None:
+                return
+            try:
+                cmd = [sys.executable, str(APP_DIR / "razer_lite.py"), "ui", "--config", self.config_path]
+                self._ui_proc = subprocess.Popen(cmd, cwd=str(APP_DIR))
+            except OSError as exc:
+                log.error("Failed to launch Settings UI: %s", exc)
+
+    def start_config_watcher(self) -> None:
+        """Watch config.json mtime every second and hot-reload when the Settings UI saves."""
+        def _watch() -> None:
+            while not self._stop_watch.wait(1.0):
+                cur_mtime = self._read_mtime_ns()
+                if cur_mtime and cur_mtime != self._last_mtime_ns:
+                    self._last_mtime_ns = cur_mtime
+                    self.reload_config()
+
+        threading.Thread(target=_watch, daemon=True, name="config-watcher").start()
 
     def apply_preset_by_index(self, idx: int, *, persist: bool = True) -> None:
         with self._lock:
@@ -294,6 +326,7 @@ class DaemonApp:
         if cfg_to_save is not None:
             try:
                 save_config_atomic(self._path, cfg_to_save)
+                self._last_mtime_ns = self._read_mtime_ns()
             except OSError as exc:
                 log.warning("Failed to save active_preset: %s", exc)
         try:
@@ -325,6 +358,7 @@ class DaemonApp:
                 self._config = new_cfg
                 self._preset_idx = int((new_cfg.get("lighting") or {}).get("active_preset", 0))
                 self._lighting = new_ctrl
+                self._last_mtime_ns = self._read_mtime_ns()
             log.info("Reloaded config from %s", self._path)
         except (OSError, json.JSONDecodeError, ValueError) as exc:
             log.error("Failed to reload config: %s", exc)
@@ -341,6 +375,7 @@ class DaemonApp:
         if self._stopped:
             return
         self._stopped = True
+        self._stop_watch.set()
         self.remapper.stop()
 
 
@@ -420,6 +455,7 @@ def cmd_daemon(config_path: Path, cfg: Dict[str, Any], no_tray: bool = False) ->
         log.error("Config validation errors: %s", "; ".join(errs))
 
     daemon = DaemonApp(config_path, cfg)
+    daemon.start_config_watcher()
     threading.Thread(target=daemon.run_startup_hid_init, daemon=True, name="hid-startup").start()
     daemon.remapper.start()
 
@@ -441,6 +477,18 @@ def cmd_daemon(config_path: Path, cfg: Dict[str, Any], no_tray: bool = False) ->
         daemon.shutdown()
 
 
+def cmd_ui(config_path: Path) -> int:
+    from win_ui import launch_settings_ui
+
+    return launch_settings_ui(
+        config_path,
+        load_cfg_fn=load_config,
+        save_cfg_fn=save_config_atomic,
+        validate_cfg_fn=validate_config,
+        build_ctrl_fn=build_lighting_controller,
+    )
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="razer_lite",
@@ -455,6 +503,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("-v", "--verbose", action="store_true", help="Enable verbose debug logging")
     sub = parser.add_subparsers(dest="command")
 
+    sub.add_parser("ui", help="Open the graphical Settings UI (Mouse Buttons, RGB Lighting, Startup)")
     sub.add_parser("probe", help="Detect connected Razer mouse HID control interface & firmware")
 
     p_daemon = sub.add_parser("daemon", help="Run background button remapper + system tray")
@@ -485,6 +534,9 @@ def main(argv: Optional[List[str]] = None) -> int:
     parser = build_parser()
     args = parser.parse_args(argv)
     setup_logging(verbose=args.verbose)
+
+    if args.command == "ui":
+        return cmd_ui(args.config)
 
     try:
         cfg = load_config(args.config)

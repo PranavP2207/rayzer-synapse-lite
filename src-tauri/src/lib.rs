@@ -71,14 +71,18 @@ fn open_or_focus_settings_window(app: &AppHandle) {
         return;
     }
 
-    // Recreate WebView2 window cleanly on demand (after it was closed to free RAM)
-    let _ = WebviewWindowBuilder::new(app, "main", WebviewUrl::App("index.html".into()))
-        .title("Rayzer Synapse Lite")
-        .inner_size(980.0, 680.0)
-        .min_inner_size(860.0, 580.0)
-        .center()
-        .resizable(true)
-        .build();
+    // Recreate WebView2 window on a separate thread to avoid synchronous tray-hook deadlocks on Windows
+    let handle = app.clone();
+    std::thread::spawn(move || {
+        let _ = WebviewWindowBuilder::new(&handle, "main", WebviewUrl::App("index.html".into()))
+            .title("Rayzer Synapse Lite")
+            .inner_size(980.0, 680.0)
+            .min_inner_size(860.0, 580.0)
+            .center()
+            .focused(true)
+            .resizable(true)
+            .build();
+    });
 }
 
 fn build_tray_menu(app: &AppHandle, state: &SharedAppState) -> tauri::Result<Menu<tauri::Wry>> {

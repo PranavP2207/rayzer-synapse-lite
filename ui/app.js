@@ -97,7 +97,9 @@ const DEFAULT_CONFIG = {
 
 // --- Tauri v2 IPC Bridge with graceful browser preview fallback ---
 
-const isTauri = Boolean(window.__TAURI__ && window.__TAURI__.core && window.__TAURI__.core.invoke);
+function isTauriRuntime() {
+  return Boolean(window.__TAURI__ && window.__TAURI__.core && window.__TAURI__.core.invoke);
+}
 const mockStore = {
   config: structuredClone(DEFAULT_CONFIG),
   remappingEnabled: true,
@@ -105,7 +107,7 @@ const mockStore = {
 };
 
 async function invokeBackend(cmd, args = {}) {
-  if (isTauri) {
+  if (isTauriRuntime()) {
     return window.__TAURI__.core.invoke(cmd, args);
   }
   // Browser preview fallback so the UI can be interactively verified outside Windows
@@ -722,8 +724,12 @@ async function init() {
     renderProfiles();
     renderButtonList();
     renderButtonEditor();
-    await invokeBackend("save_config", { newConfig: state.config });
-    setStatus(`Removed per-app overrides for ${removed}.`);
+    try {
+      await invokeBackend("save_config", { newConfig: state.config });
+      setStatus(`Removed per-app overrides for ${removed}.`);
+    } catch (err) {
+      setStatus(`Save error: ${err.message || err}`);
+    }
   });
 
   // Save / Reset button binding
@@ -731,8 +737,12 @@ async function init() {
     getCurrentBindingMap()[state.selectedButton] = { type: "passthrough" };
     renderButtonList();
     renderButtonEditor();
-    await invokeBackend("save_config", { newConfig: state.config });
-    setStatus(`Reset ${state.selectedButton} to default.`);
+    try {
+      await invokeBackend("save_config", { newConfig: state.config });
+      setStatus(`Reset ${state.selectedButton} to default.`);
+    } catch (err) {
+      setStatus(`Save error: ${err.message || err}`);
+    }
   });
 
   $("btn-save-binding").addEventListener("click", async () => {
@@ -805,15 +815,23 @@ async function init() {
 
   // Remapper & device actions
   $("remap-enabled-toggle").addEventListener("change", async (e) => {
-    const enabled = await invokeBackend("set_remapping_enabled", { enabled: e.target.checked });
-    $("remap-state-text").textContent = enabled ? "Active in tray" : "Paused";
-    setStatus(enabled ? "Mouse button remapping enabled." : "Mouse button remapping paused.");
+    try {
+      const enabled = await invokeBackend("set_remapping_enabled", { enabled: e.target.checked });
+      $("remap-state-text").textContent = enabled ? "Active in tray" : "Paused";
+      setStatus(enabled ? "Mouse button remapping enabled." : "Mouse button remapping paused.");
+    } catch (err) {
+      setStatus(`Remapper toggle error: ${err.message || err}`);
+    }
   });
 
   $("btn-probe").addEventListener("click", probeMouse);
   $("btn-onboard").addEventListener("click", async () => {
-    const ok = await invokeBackend("set_normal_mode");
-    setStatus(ok ? "Mouse switched to Normal (Onboard) mode." : "Could not change mode (check Probe).");
+    try {
+      const ok = await invokeBackend("set_normal_mode");
+      setStatus(ok ? "Mouse switched to Normal (Onboard) mode." : "Could not change mode (check Probe).");
+    } catch (err) {
+      setStatus(`Mode switch error: ${err.message || err}`);
+    }
   });
 
   // Settings actions
@@ -842,27 +860,52 @@ async function init() {
     }
   });
 
-  // Load initial backend state
-  $("runtime-badge").textContent = isTauri ? "Tauri v2 · Rust Core" : "Browser Preview Mode";
-  state.config = await invokeBackend("get_config");
-  const remapOn = await invokeBackend("get_remapping_enabled");
-  $("remap-enabled-toggle").checked = Boolean(remapOn);
-  $("remap-state-text").textContent = remapOn ? "Active in tray" : "Paused";
-  $("setting-startup").checked = Boolean(await invokeBackend("get_startup_enabled"));
-  $("config-path-value").textContent = await invokeBackend("get_config_path");
-
-  state.selectedPresetIdx = Math.min(
-    state.config.lighting.active_preset || 0,
-    Math.max(0, state.config.lighting.presets.length - 1)
-  );
-
+  // Render defaults immediately so the UI is clickable even before backend IPC finishes
   renderProfiles();
   renderButtonList();
   renderButtonEditor();
   renderPresetList();
   loadPresetIntoEditor(state.selectedPresetIdx);
   renderSettings();
+
+  // Load initial backend state
+  $("runtime-badge").textContent = isTauriRuntime() ? "Tauri v2 · Rust Core" : "Browser Preview Mode";
+  try {
+    state.config = await invokeBackend("get_config");
+    const remapOn = await invokeBackend("get_remapping_enabled");
+    $("remap-enabled-toggle").checked = Boolean(remapOn);
+    $("remap-state-text").textContent = remapOn ? "Active in tray" : "Paused";
+    $("setting-startup").checked = Boolean(await invokeBackend("get_startup_enabled"));
+    $("config-path-value").textContent = await invokeBackend("get_config_path");
+
+    state.selectedPresetIdx = Math.min(
+      state.config.lighting.active_preset || 0,
+      Math.max(0, state.config.lighting.presets.length - 1)
+    );
+
+    renderProfiles();
+    renderButtonList();
+    renderButtonEditor();
+    renderPresetList();
+    loadPresetIntoEditor(state.selectedPresetIdx);
+    renderSettings();
+  } catch (err) {
+    setStatus(`Backend init error: ${err.message || err}`);
+  }
   probeMouse();
 }
 
-document.addEventListener("DOMContentLoaded", init);
+window.addEventListener("error", (e) => {
+  const el = document.getElementById("status-message");
+  if (el) el.textContent = `UI error: ${e.message}`;
+});
+window.addEventListener("unhandledrejection", (e) => {
+  const el = document.getElementById("status-message");
+  if (el) el.textContent = `Async error: ${e.reason?.message || e.reason}`;
+});
+
+if (document.readyState === "loading") {
+  document.addEventListener("DOMContentLoaded", init);
+} else {
+  init();
+}

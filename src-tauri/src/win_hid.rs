@@ -228,6 +228,26 @@ fn send_brightness_to_devices(devices: &[RazerDeviceInfo], pct: u8, led: LedId) 
                 continue;
             }
         }
+        if led == LedId::Zero {
+            let mut zone_hit = false;
+            for &z in &FALLBACK_LED_ZONES {
+                if let Ok(pkt_z) = cmd_chroma_brightness(
+                    pct,
+                    z,
+                    StorageMode::VarStore,
+                    dev.transaction_id,
+                    dev.feature_report_len,
+                ) {
+                    if send_razer_command(&dev.path, &pkt_z, 15, 6).is_some_and(|r| r.ok()) {
+                        zone_hit = true;
+                    }
+                }
+            }
+            if zone_hit {
+                ok_any = true;
+                continue;
+            }
+        }
         for &z in &FALLBACK_LED_ZONES {
             if let Ok(pkt2) = cmd_classic_brightness(
                 pct,

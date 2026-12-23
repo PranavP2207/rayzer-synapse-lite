@@ -1,0 +1,92 @@
+{
+  "device": {
+    "product_id": null,
+    "transaction_id": null,
+    "mice_only": true,
+    "apply_lighting_on_start": true,
+    "ensure_normal_mode_on_start": true
+  },
+  "bindings": {
+    "xbutton1": {
+      "type": "switch_app"
+    },
+    "xbutton2": {
+      "type": "cycle_apps",
+      "direction": "next"
+    },
+    "middle": {
+      "type": "passthrough"
+    },
+    "hwheel_left": {
+      "type": "passthrough"
+    },
+    "hwheel_right": {
+      "type": "passthrough"
+    },
+    "f13": {
+      "type": "lighting_next"
+    }
+  },
+  "per_app_bindings": {},
+  "lighting": {
+    "active_preset": 0,
+    "presets": [
+      {
+        "name": "Razer Green Static",
+        "effect": "static",
+        "color": "#00FF00",
+        "brightness": 80,
+        "zone": "all"
+      },
+      {
+        "name": "Cyber Cyan Static",
+        "effect": "static",
+        "color": "#00D8FF",
+        "brightness": 80,
+        "zone": "all"
+      },
+      {
+        "name": "Spectrum Cycle",
+        "effect": "spectrum",
+        "brightness": 80,
+        "zone": "all"
+      },
+      {
+        "name": "Random Breathing",
+        "effect": "breathing",
+        "brightness": 80,
+        "zone": "all"
+      },
+      {
+        "name": "Dual Breath (Cyan/Purple)",
+        "effect": "breathing",
+        "color": "#00D8FF",
+        "color2": "#AA00FF",
+        "brightness": 80,
+        "zone": "all"
+      },
+      {
+        "name": "RGB Wave",
+        "effect": "wave",
+        "direction": "right",
+        "speed": 2,
+        "brightness": 80,
+        "zone": "all"
+      },
+      {
+        "name": "Reactive Red",
+        "effect": "reactive",
+        "color": "#FF2244",
+        "speed": 2,
+        "brightness": 80,
+        "zone": "all"
+      },
+      {
+        "name": "Lights Off",
+        "effect": "off",
+        "brightness": 0,
+        "zone": "all"
+      }
+    ]
+  }
+}

@@ -336,9 +336,9 @@ fn apply_effect_to_device(dev: &RazerDeviceInfo, effect: LightingEffect, led: Le
 fn open_hid_handle(path: &str) -> Option<windows_sys::Win32::Foundation::HANDLE> {
     use std::ffi::OsStr;
     use std::os::windows::ffi::OsStrExt;
-    use windows_sys::Win32::Foundation::INVALID_HANDLE_VALUE;
+    use windows_sys::Win32::Foundation::{GENERIC_READ, GENERIC_WRITE, INVALID_HANDLE_VALUE};
     use windows_sys::Win32::Storage::FileSystem::{
-        CreateFileW, FILE_SHARE_READ, FILE_SHARE_WRITE, GENERIC_READ, GENERIC_WRITE, OPEN_EXISTING,
+        CreateFileW, FILE_SHARE_READ, FILE_SHARE_WRITE, OPEN_EXISTING,
     };
 
     let wide: Vec<u16> = OsStr::new(path).encode_wide().chain(Some(0)).collect();
@@ -373,7 +373,7 @@ fn enumerate_razer_hid_devices(product_id_filter: Option<u16>) -> Vec<RazerDevic
     };
     use windows_sys::Win32::Devices::HumanInterfaceDevice::{
         HidD_FreePreparsedData, HidD_GetAttributes, HidD_GetHidGuid, HidD_GetPreparsedData,
-        HidD_GetProductString, HidP_GetCaps, HIDD_ATTRIBUTES, HIDP_CAPS,
+        HidD_GetProductString, HidP_GetCaps, HIDD_ATTRIBUTES, HIDP_CAPS, PHIDP_PREPARSED_DATA,
     };
     use windows_sys::Win32::Foundation::{CloseHandle, INVALID_HANDLE_VALUE};
 
@@ -462,7 +462,7 @@ fn enumerate_razer_hid_devices(product_id_filter: Option<u16>) -> Vec<RazerDevic
             && attrs.VendorID == RAZER_VID
             && product_id_filter.map_or(true, |p| p == attrs.ProductID)
         {
-            let mut preparsed = 0isize;
+            let mut preparsed: PHIDP_PREPARSED_DATA = unsafe { zeroed() };
             let mut feat_len = 0usize;
             let mut usage_page = 0u16;
             let mut usage = 0u16;

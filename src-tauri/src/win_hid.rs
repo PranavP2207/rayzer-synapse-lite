@@ -388,7 +388,7 @@ fn enumerate_razer_hid_devices(product_id_filter: Option<u16>) -> Vec<RazerDevic
             DIGCF_PRESENT | DIGCF_DEVICEINTERFACE,
         )
     };
-    if dev_info.is_null() || dev_info == INVALID_HANDLE_VALUE {
+    if dev_info == 0 || dev_info == INVALID_HANDLE_VALUE as isize {
         return Vec::new();
     }
 

@@ -105,7 +105,7 @@ mod win_impl {
     use windows_sys::Win32::Foundation::{CloseHandle, BOOL, HWND, LPARAM, LRESULT, WPARAM};
     use windows_sys::Win32::Graphics::Dwm::{DwmGetWindowAttribute, DWMWA_CLOAKED};
     use windows_sys::Win32::System::Threading::{
-        GetCurrentThreadId, OpenProcess, QueryFullProcessImageNameW,
+        AttachThreadInput, GetCurrentThreadId, OpenProcess, QueryFullProcessImageNameW,
         PROCESS_QUERY_LIMITED_INFORMATION,
     };
     use windows_sys::Win32::UI::Input::KeyboardAndMouse::{
@@ -115,7 +115,7 @@ mod win_impl {
         MOUSEEVENTF_XUP, MOUSEINPUT,
     };
     use windows_sys::Win32::UI::WindowsAndMessaging::{
-        AttachThreadInput, CallNextHookEx, DispatchMessageW, EnumWindows, GetForegroundWindow,
+        CallNextHookEx, DispatchMessageW, EnumWindows, GetForegroundWindow,
         GetMessageW, GetWindow, GetWindowLongPtrW, GetWindowTextLengthW, GetWindowThreadProcessId,
         IsIconic, IsWindowVisible, PeekMessageW, SetForegroundWindow, SetWindowsHookExW,
         ShowWindow, TranslateMessage, UnhookWindowsHookEx, GWL_EXSTYLE, GW_OWNER, KBDLLHOOKSTRUCT,
@@ -417,7 +417,7 @@ mod win_impl {
                 }
                 ActionConfig::Mouse { command } => send_mouse_cmd(&command),
                 ActionConfig::LightingNext => on_lighting_next(),
-                ActionConfig::Passthrough => {}
+                ActionConfig::Hotkey { hold: true, .. } | ActionConfig::Passthrough => {}
             }
         }
     }

@@ -1,68 +1,48 @@
 # Rayzer Synapse Lite
 
-A zero-dependency Windows utility that replaces the parts of Razer Synapse you actually need for your mouse — **button remapping (including smart app switching)** and **RGB lighting patterns** — without keeping the 200+ MB Electron `RazerAppEngine`, Razer cloud login, or background services running.
+A lightweight native **Rust + Tauri v2** Windows desktop app that replaces the parts of Razer Synapse you actually use for your mouse — **button remapping (smart app switching, hold/tap hotkeys, media, per-app profiles)** and **direct USB HID RGB lighting patterns** — without running the 200+ MB Electron `RazerAppEngine`, Razer cloud login, or vendor background services.
 
-Built from static analysis of Razer Protocol 2.5 HID framing in `RazerAppEngine` v4.0.896 (`Protocol/protocol25.js` and `UsbRzDeviceAction.js`).
+When you close the Settings window, Tauri destroys the WebView2 window completely so background memory drops to **~5–8 MB** while the native Rust system tray and Win32 mouse hooks stay active.
 
-## What's Required vs. Not Required
+## Architecture
 
-| Component | Needed? | Why |
-| --- | --- | --- |
-| **Python 3 on Windows** (standard library only) | Yes | Zero `pip install` required — calls Win32 `hid.dll`, `setupapi.dll`, `user32.dll`, `dwmapi.dll`, `shell32.dll` directly via `ctypes`. |
-| **USB HID Feature Reports (Protocol 2.5)** | Yes | Built into `razer_protocol.py` + `win_hid.py` (91-byte & 65-byte reports, Extended Chroma + Classic Matrix + Classic LED fallbacks). |
-| **Win32 Low-Level Input Hook (`WH_MOUSE_LL`)** | Yes | Built into `win_mapper.py` (~10–15 MB RAM, ~0% CPU) for app switching, window cycling, hold/tap hotkeys, and media/mouse actions. |
-| **Razer Synapse / `RazerAppEngine.exe` / Cloud Login / `mapping_engine.dll` / `RzEngineMon.exe`** | **No** | You can close Synapse and disable it from Windows Startup. |
+- **`crates/razer-core/`** — Pure-Rust, zero-dependency Razer Protocol 2.5 engine (91-byte & 65-byte HID Feature Reports, XOR CRC verification, Extended Chroma `0x0F/0x02`, Classic Matrix `0x03/0x0A`, Classic LED `0x03/0x00–0x02`, and Win32 virtual-key parser).
+- **`src-tauri/`** — Native Rust + Tauri v2 Windows backend using Microsoft's `windows-sys` crate:
+  - `win_hid.rs` — Direct Win32 `setupapi`/`hid.dll` USB HID controller (no admin needed, auto-reprobe on sleep/unplug, mouse-first selection, brightness recovery after Off).
+  - `win_mapper.rs` — Native `WH_MOUSE_LL` / `WH_KEYBOARD_LL` (F13–F24) remapper, `SendInput` with hardware scan codes, `DwmGetWindowAttribute` cloaked-window filtering (UWP-friendly), and non-oscillating `cycle_apps`.
+  - `startup.rs` — Native Windows Registry (`HKCU\...\Run`) auto-start toggle (`--minimized`).
+  - `lib.rs` — Native system tray menu, single-instance guard, and destroy-on-close WebView2 window lifecycle.
+- **`ui/`** — Zero-bundler HTML5 / CSS / JS settings UI (no `npm install` needed!) with an interactive SVG mouse diagram, live RGB preview, color picker + quick swatches, interactive Hotkey Recorder, and per-app profile editor.
+- **`legacy-python/`** — Earlier zero-dependency Python prototype (preserved if you ever want to run quick CLI tests like `python legacy-python/razer_lite.py probe` before building Rust).
 
-## Quick Start (Windows)
+## Build on Windows
 
-1. Close Razer Synapse (and disable it in Task Manager → Startup Apps).
-2. Launch the **graphical Settings UI** directly:
-   ```powershell
-   python razer_lite.py ui
-   ```
-   - **Mouse Buttons tab:** Click buttons directly on the mouse diagram, assign friendly actions (Switch App, Cycle Open Apps, Task View, Virtual Desktops, Focus App, Hold/Tap Hotkeys, Media, Mouse Actions, Cycle RGB), and manage per-app overrides.
-   - **RGB Lighting tab:** Live preview bar, color picker + quick swatches, brightness slider, speed/direction, zone selector, and preset management.
-   - **Settings & Startup tab:** One-click Windows Startup toggle, mouse-only filter, and quick links to `config.json` / `razer_lite.log`.
-3. Launch the silent background tray daemon + mouse remapper:
-   - Double-click **`razer_lite.pyw`** (no console window), or run `python razer_lite.py daemon`.
-   - **Double-click the tray icon** (or right-click → **Open Settings UI...**) anytime to open the Settings window. Closing the Settings window exits the UI cleanly so it uses zero background UI memory while the tray remapper keeps running and auto-reloads saved changes within 1 second.
-4. *(Optional)* Use the CLI directly for scripting or quick checks:
-   ```powershell
-   python razer_lite.py probe
-   python razer_lite.py light static "#00FF88" --brightness 80
-   python razer_lite.py light spectrum
-   python razer_lite.py light breathing                     # random-color breathing
-   python razer_lite.py light breathing "#00D8FF" "#AA00FF" # dual-color breathing
-   python razer_lite.py light wave --direction right --speed 2
-   python razer_lite.py light reactive "#FF2244" --speed 2
-   python razer_lite.py light off
-   python razer_lite.py brightness 60
-   ```
-5. *(Optional)* Auto-start silently on Windows login:
-   - Click **Enable Windows Startup** in the Settings UI, or run `install_startup.bat` (remove anytime with `install_startup.bat uninstall`).
+Prerequisites: [Rust (MSVC toolchain)](https://rustup.rs/) + Windows 10/11 (WebView2 is already built in). No Node.js or `npm install` required.
 
-## Configuring Button Mappings (`config.json`)
-
-Supported **triggers**:
-- `xbutton1` (Mouse 4 / Back side button)
-- `xbutton2` (Mouse 5 / Forward side button)
-- `middle` (Scroll wheel click)
-- `hwheel_left`, `hwheel_right` (Tilt wheel left/right)
-- `f13` .. `f24` *(Tip: if your mouse has a DPI or Clutch/Sniper button, save it once to `F13` in onboard memory, close Synapse permanently, and bind `"f13"` here.)*
-
-Supported **actions**:
-- `{"type": "switch_app"}` — Switches directly to your previous desktop/UWP window (falls back to `Alt+Tab`)
-- `{"type": "cycle_apps", "direction": "next"}` — Walks through *all* open visible windows (`next` or `prev`, including UWP apps, excluding cloaked/other-desktop frames)
-- `{"type": "task_view"}` — Opens Windows Task View (`Win+Tab`)
-- `{"type": "desktop_prev"}` / `{"type": "desktop_next"}` — Switches Windows Virtual Desktops
-- `{"type": "focus_app", "exe": "Code.exe", "launch": ["code"]}` — Jumps directly to a named app (and optionally launches it)
-- `{"type": "hotkey", "keys": "ctrl+shift+t"}` — Sends any key combination (add `"hold": true` to hold while the mouse button is pressed, e.g. Push-to-Talk or holding `alt+tab`)
-- `{"type": "media", "command": "play_pause"}` — `play_pause`, `next`, `prev`, `stop`, `vol_up`, `vol_down`, `mute`
-- `{"type": "mouse", "command": "double_click"}` — `double_click`, `middle_click`, `back`, `forward`
-- `{"type": "lighting_next"}` — Cycles to the next RGB lighting preset right from your mouse
-- `{"type": "passthrough"}` — Leaves default Windows behavior untouched
-
-Per-app overrides go under `"per_app_bindings"` keyed by executable name (e.g. `"chrome.exe"`, `"Code.exe"`). Validate any edits with:
 ```powershell
-python razer_lite.py check-config
+git clone https://github.com/PranavP2207/rayzer-synapse-lite.git
+cd rayzer-synapse-lite
+.\build.ps1
 ```
+
+Outputs:
+- **Portable `.exe`:** `target\release\rayzer-synapse-lite.exe`
+- **Windows Installers:** `target\release\bundle\nsis\` and `target\release\bundle\msi\`
+
+Or run directly in dev mode:
+```powershell
+cd src-tauri
+cargo tauri dev
+```
+
+## Verify Locally (Any OS)
+
+```bash
+# Pure-Rust Protocol 2.5 & keycode unit tests (zero external crates)
+rustc --edition=2021 --test crates/razer-core/src/lib.rs -D warnings -o /tmp/razer_core_tests && /tmp/razer_core_tests
+
+# Frontend syntax check
+node --check ui/app.js
+```
+
+See [docs/TECH_STACK.md](docs/TECH_STACK.md) for the full architecture and tech stack breakdown.

@@ -1,12 +1,18 @@
 # Rayzer Synapse Lite
 
-Lightweight, zero-dependency Windows utility for Razer mouse button remapping, app switching, and direct USB HID Protocol 2.5 RGB lighting control without Razer Synapse.
+Lightweight native **Rust + Tauri v2** Windows desktop app for Razer mouse button remapping, app switching, and direct USB HID Protocol 2.5 RGB lighting control without Razer Synapse.
 
 ## Verification
 
 ```bash
-python3 -m unittest discover -s tests -v
-python3 razer_lite.py check-config
+# Core protocol & keycode tests (works offline on Linux/Windows/macOS)
+cargo test -p razer-core
+
+# Frontend syntax check
+node --check ui/app.js
+
+# Full Windows desktop build (requires Windows MSVC toolchain + Tauri v2 CLI)
+.\build.ps1
 ```
 
 ## Agent skills

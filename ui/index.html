@@ -1,0 +1,378 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="description" content="Rayzer Synapse Lite — Lightweight native Rust + Tauri v2 Razer mouse button remapper and USB HID RGB lighting controller." />
+  <title>Rayzer Synapse Lite</title>
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 28 28'%3E%3Crect x='2' y='2' width='24' height='24' rx='6' fill='%2312161a'/%3E%3Ccircle cx='14' cy='14' r='6' fill='%2344d62c'/%3E%3C/svg%3E" />
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Left Navigation Rail -->
+    <aside class="sidebar" aria-label="Primary navigation">
+      <div class="brand">
+        <svg class="brand-mark" viewBox="0 0 28 28" aria-hidden="true">
+          <rect x="2" y="2" width="24" height="24" rx="6" fill="#1b221a" stroke="#2d3c2b" stroke-width="1.5" />
+          <path d="M9 19V9h5.6c2.2 0 3.7 1.2 3.7 3.1 0 1.4-.8 2.4-2.1 2.8L19 19h-2.5l-2.4-3.7h-2.6V19H9zm2.5-5.6h2.9c1 0 1.6-.5 1.6-1.3s-.6-1.3-1.6-1.3h-2.9v2.6z" fill="#44d62c" />
+        </svg>
+        <div class="brand-copy">
+          <span class="brand-name">Rayzer Lite</span>
+          <span class="brand-ver">v0.2 · Native Rust</span>
+        </div>
+      </div>
+
+      <nav class="nav-list">
+        <button id="nav-buttons" class="nav-item active" data-tab="buttons" type="button">
+          <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true">
+            <rect x="5" y="2.5" width="10" height="15" rx="5" />
+            <line x1="10" y1="2.5" x2="10" y2="8.5" />
+            <line x1="10" y1="5.5" x2="10" y2="7.5" stroke-width="2.2" stroke-linecap="round" />
+          </svg>
+          <span>Mouse Buttons</span>
+        </button>
+
+        <button id="nav-lighting" class="nav-item" data-tab="lighting" type="button">
+          <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true">
+            <circle cx="10" cy="10" r="3.6" />
+            <path d="M10 2.5v2M10 15.5v2M2.5 10h2M15.5 10h2M4.7 4.7l1.4 1.4M13.9 13.9l1.4 1.4M15.3 4.7l-1.4 1.4M6.1 13.9l-1.4 1.4" stroke-linecap="round" />
+          </svg>
+          <span>RGB Lighting</span>
+        </button>
+
+        <button id="nav-settings" class="nav-item" data-tab="settings" type="button">
+          <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true">
+            <circle cx="10" cy="10" r="2.6" />
+            <path d="M10 3v1.6M10 15.4V17M3 10h1.6M15.4 10H17M5.1 5.1l1.1 1.1M13.8 13.8l1.1 1.1M14.9 5.1l-1.1 1.1M6.2 13.8l-1.1 1.1" stroke-linecap="round" />
+          </svg>
+          <span>Settings</span>
+        </button>
+      </nav>
+
+      <div class="sidebar-footer">
+        <div class="remap-toggle-row">
+          <div class="remap-meta">
+            <span class="remap-label">Button Remapper</span>
+            <span id="remap-state-text" class="remap-sub">Active in tray</span>
+          </div>
+          <label class="switch" aria-label="Toggle button remapping">
+            <input id="remap-enabled-toggle" type="checkbox" checked />
+            <span class="switch-track"></span>
+          </label>
+        </div>
+
+        <div class="device-box">
+          <div class="device-row">
+            <span id="device-dot" class="status-dot"></span>
+            <span id="device-name" class="device-name">Checking mouse…</span>
+          </div>
+          <span id="device-meta" class="device-meta">USB HID Protocol 2.5</span>
+          <div class="device-actions">
+            <button id="btn-probe" class="btn btn-subtle btn-sm" type="button">Probe</button>
+            <button id="btn-onboard" class="btn btn-subtle btn-sm" type="button">Onboard</button>
+          </div>
+        </div>
+      </div>
+    </aside>
+
+    <!-- Main Workspace -->
+    <main class="main-area">
+      <!-- TAB 1: MOUSE BUTTONS -->
+      <section id="tab-buttons" class="tab-view active" aria-labelledby="heading-buttons">
+        <header class="view-header">
+          <div>
+            <h1 id="heading-buttons">Mouse Buttons</h1>
+            <p class="view-subtitle">Click a button on the mouse to bind app switching, hotkeys, media, or per-app overrides.</p>
+          </div>
+          <div class="profile-bar">
+            <label class="sr-only" for="profile-select">Profile Scope</label>
+            <select id="profile-select" class="select"></select>
+            <button id="btn-add-profile" class="btn btn-subtle" type="button">+ App</button>
+            <button id="btn-remove-profile" class="btn btn-danger-ghost hidden" type="button">Remove</button>
+          </div>
+        </header>
+
+        <div class="split-layout">
+          <!-- Interactive Mouse Diagram + Quick Summary List -->
+          <div class="mouse-stage">
+            <div class="mouse-canvas-wrap">
+              <svg id="mouse-svg" class="mouse-svg" viewBox="0 0 260 320" role="img" aria-label="Interactive Razer mouse button selector">
+                <defs>
+                  <linearGradient id="mouse-body-grad" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="0%" stop-color="#262b33" />
+                    <stop offset="100%" stop-color="#171a20" />
+                  </linearGradient>
+                  <filter id="led-soft" x="-40%" y="-40%" width="180%" height="180%">
+                    <feGaussianBlur stdDeviation="4" result="blur" />
+                    <feMerge>
+                      <feMergeNode in="blur" />
+                      <feMergeNode in="SourceGraphic" />
+                    </feMerge>
+                  </filter>
+                </defs>
+
+                <!-- Underglow strip -->
+                <path id="svg-underglow" d="M68 238 C82 288, 178 288, 192 238" fill="none" stroke="#44d62c" stroke-width="4" stroke-linecap="round" opacity="0.65" filter="url(#led-soft)" />
+
+                <!-- Mouse shell -->
+                <path d="M130 22 C84 22, 58 64, 58 134 C58 214, 72 282, 130 282 C188 282, 202 214, 202 134 C202 64, 176 22, 130 22 Z" fill="url(#mouse-body-grad)" stroke="#323944" stroke-width="1.8" />
+                <line x1="130" y1="22" x2="130" y2="112" stroke="#2f3640" stroke-width="1.5" />
+                <path d="M62 114 Q130 124 198 114" fill="none" stroke="#282e37" stroke-width="1.2" />
+
+                <!-- Glowing Logo -->
+                <circle id="svg-logo-led" cx="130" cy="210" r="14" fill="#44d62c" opacity="0.88" filter="url(#led-soft)" />
+                <circle cx="130" cy="210" r="8" fill="#15181d" opacity="0.55" />
+
+                <!-- Interactive Hotspots -->
+                <g class="hotspot" data-trigger="middle" tabindex="0" role="button" aria-label="Scroll wheel click">
+                  <rect id="svg-scroll-led" x="119" y="50" width="22" height="46" rx="10" fill="#2b323c" stroke="#44d62c" stroke-width="1.6" />
+                  <text x="130" y="77" text-anchor="middle">M</text>
+                </g>
+
+                <g class="hotspot" data-trigger="hwheel_left" tabindex="0" role="button" aria-label="Tilt wheel left">
+                  <rect x="86" y="61" width="26" height="24" rx="6" />
+                  <text x="99" y="77" text-anchor="middle">◄</text>
+                </g>
+
+                <g class="hotspot" data-trigger="hwheel_right" tabindex="0" role="button" aria-label="Tilt wheel right">
+                  <rect x="148" y="61" width="26" height="24" rx="6" />
+                  <text x="161" y="77" text-anchor="middle">►</text>
+                </g>
+
+                <g class="hotspot" data-trigger="xbutton2" tabindex="0" role="button" aria-label="Side forward button M5">
+                  <rect x="34" y="102" width="32" height="40" rx="8" />
+                  <text x="50" y="126" text-anchor="middle">M5</text>
+                </g>
+
+                <g class="hotspot" data-trigger="xbutton1" tabindex="0" role="button" aria-label="Side back button M4">
+                  <rect x="34" y="148" width="32" height="40" rx="8" />
+                  <text x="50" y="172" text-anchor="middle">M4</text>
+                </g>
+
+                <g class="hotspot" data-trigger="f13" tabindex="0" role="button" aria-label="Extra button F13">
+                  <rect x="108" y="126" width="44" height="24" rx="7" />
+                  <text x="130" y="142" text-anchor="middle">F13</text>
+                </g>
+              </svg>
+            </div>
+
+            <div id="button-list" class="binding-list" role="listbox" aria-label="Mouse buttons"></div>
+          </div>
+
+          <!-- Button Inspector Panel -->
+          <div class="inspector-panel">
+            <div class="inspector-head">
+              <span id="editor-trigger-badge" class="trigger-tag">xbutton1</span>
+              <h2 id="editor-btn-title">Side Back (Mouse 4)</h2>
+              <p id="editor-btn-desc" class="muted">Lower thumb side button</p>
+            </div>
+
+            <div class="form-group">
+              <label for="action-type-select">Assigned Function</label>
+              <select id="action-type-select" class="select full-width"></select>
+            </div>
+
+            <!-- Contextual Sub-Fields -->
+            <div id="action-extra-fields" class="extra-fields"></div>
+
+            <div class="inspector-footer">
+              <button id="btn-reset-binding" class="btn btn-subtle" type="button">Reset to Default</button>
+              <button id="btn-save-binding" class="btn btn-primary" type="button">Save &amp; Apply</button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB 2: RGB LIGHTING -->
+      <section id="tab-lighting" class="tab-view" aria-labelledby="heading-lighting">
+        <header class="view-header">
+          <div>
+            <h1 id="heading-lighting">RGB Lighting</h1>
+            <p class="view-subtitle">Control your Razer mouse LEDs directly over USB HID Protocol 2.5 — no Synapse required.</p>
+          </div>
+          <div class="header-actions">
+            <button id="btn-apply-live" class="btn btn-subtle" type="button">Apply Live</button>
+            <button id="btn-save-preset" class="btn btn-primary" type="button">Save &amp; Apply Preset</button>
+          </div>
+        </header>
+
+        <div class="split-layout lighting-split">
+          <!-- Saved Presets List -->
+          <div class="preset-column">
+            <div class="column-header">
+              <span class="column-title">Saved Presets</span>
+              <div class="preset-tools">
+                <button id="btn-new-preset" class="btn btn-subtle btn-sm" type="button">+ New</button>
+                <button id="btn-del-preset" class="btn btn-danger-ghost btn-sm" type="button">Delete</button>
+              </div>
+            </div>
+            <div id="preset-list" class="preset-list" role="listbox" aria-label="Lighting presets"></div>
+          </div>
+
+          <!-- Visual Lighting Editor -->
+          <div class="inspector-panel">
+            <div id="lighting-preview-bar" class="lighting-preview-bar">
+              <span id="lighting-preview-label">STATIC · 80%</span>
+            </div>
+
+            <div class="form-group">
+              <label for="preset-name-input">Preset Name</label>
+              <input id="preset-name-input" class="input full-width" type="text" maxlength="48" placeholder="e.g. Razer Green Static" />
+            </div>
+
+            <div class="form-group">
+              <label>Effect Pattern</label>
+              <div id="effect-grid" class="effect-grid" role="radiogroup" aria-label="Lighting effect"></div>
+            </div>
+
+            <div id="breath-mode-row" class="form-group hidden">
+              <label>Breathing Style</label>
+              <div class="segmented" role="radiogroup" aria-label="Breathing color mode">
+                <button type="button" class="seg-btn active" data-breath="single">Single Color</button>
+                <button type="button" class="seg-btn" data-breath="dual">Dual Color</button>
+                <button type="button" class="seg-btn" data-breath="random">Random Colors</button>
+              </div>
+            </div>
+
+            <div id="color-controls" class="form-group">
+              <label>LED Colors</label>
+              <div class="color-pickers-row">
+                <div class="color-field">
+                  <input id="color1-picker" class="color-native" type="color" value="#00ff00" aria-label="Primary color picker" />
+                  <input id="color1-hex" class="input hex-input" type="text" value="#00FF00" maxlength="7" aria-label="Primary hex color" />
+                </div>
+                <div id="color2-wrap" class="color-field hidden">
+                  <span class="muted">to</span>
+                  <input id="color2-picker" class="color-native" type="color" value="#ff6b2b" aria-label="Secondary color picker" />
+                  <input id="color2-hex" class="input hex-input" type="text" value="#FF6B2B" maxlength="7" aria-label="Secondary hex color" />
+                </div>
+              </div>
+              <div id="quick-swatches" class="swatch-row" aria-label="Quick color swatches"></div>
+            </div>
+
+            <div class="form-group">
+              <div class="label-row">
+                <label for="brightness-range">Brightness</label>
+                <span id="brightness-value" class="value-readout">80%</span>
+              </div>
+              <input id="brightness-range" class="range full-width" type="range" min="0" max="100" value="80" />
+            </div>
+
+            <div class="grid-3">
+              <div class="form-group">
+                <label for="zone-select">LED Zone</label>
+                <select id="zone-select" class="select full-width">
+                  <option value="all">All Zones</option>
+                  <option value="logo">Logo</option>
+                  <option value="scroll">Scroll Wheel</option>
+                  <option value="backlight">Underglow / Backlight</option>
+                  <option value="left">Left Side</option>
+                  <option value="right">Right Side</option>
+                </select>
+              </div>
+              <div id="direction-group" class="form-group">
+                <label for="direction-select">Wave Direction</label>
+                <select id="direction-select" class="select full-width">
+                  <option value="right">Right</option>
+                  <option value="left">Left</option>
+                </select>
+              </div>
+              <div id="speed-group" class="form-group">
+                <label for="speed-select">Speed</label>
+                <select id="speed-select" class="select full-width">
+                  <option value="1">1 — Fast</option>
+                  <option value="2" selected>2 — Medium</option>
+                  <option value="3">3 — Relaxed</option>
+                  <option value="4">4 — Slow</option>
+                </select>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB 3: SETTINGS -->
+      <section id="tab-settings" class="tab-view" aria-labelledby="heading-settings">
+        <header class="view-header">
+          <div>
+            <h1 id="heading-settings">Settings &amp; Startup</h1>
+            <p class="view-subtitle">Closing this window destroys WebView2 and leaves only the ~5 MB Rust tray engine running.</p>
+          </div>
+          <button id="btn-save-settings" class="btn btn-primary" type="button">Save Settings</button>
+        </header>
+
+        <div class="settings-stack">
+          <div class="setting-row">
+            <div>
+              <div class="setting-title">Start silently with Windows</div>
+              <div class="setting-desc">Registers <code>HKCU\...\Run</code> with <code>--minimized</code> so Rayzer Lite boots straight to the system tray.</div>
+            </div>
+            <label class="switch" aria-label="Start with Windows">
+              <input id="setting-startup" type="checkbox" />
+              <span class="switch-track"></span>
+            </label>
+          </div>
+
+          <div class="setting-row">
+            <div>
+              <div class="setting-title">Target Razer mice only</div>
+              <div class="setting-desc">Skips Razer keyboards, headsets, and mats unless a specific Product ID is set below.</div>
+            </div>
+            <label class="switch" aria-label="Target Razer mice only">
+              <input id="setting-mice-only" type="checkbox" checked />
+              <span class="switch-track"></span>
+            </label>
+          </div>
+
+          <div class="setting-row">
+            <div>
+              <div class="setting-title">Apply active RGB lighting on launch</div>
+              <div class="setting-desc">Restores your selected lighting preset automatically when the tray app starts.</div>
+            </div>
+            <label class="switch" aria-label="Apply lighting on launch">
+              <input id="setting-apply-light" type="checkbox" checked />
+              <span class="switch-track"></span>
+            </label>
+          </div>
+
+          <div class="setting-row">
+            <div>
+              <div class="setting-title">Ensure Normal (Onboard) mouse mode on launch</div>
+              <div class="setting-desc">Keeps hardware buttons and onboard DPI working cleanly without Synapse running.</div>
+            </div>
+            <label class="switch" aria-label="Ensure normal mode on launch">
+              <input id="setting-normal-mode" type="checkbox" checked />
+              <span class="switch-track"></span>
+            </label>
+          </div>
+
+          <div class="grid-2 advanced-box">
+            <div class="form-group">
+              <label for="setting-pid">Optional Product ID Override (hex)</label>
+              <input id="setting-pid" class="input full-width" type="text" placeholder="Auto-detect (e.g. 0x0084)" />
+            </div>
+            <div class="form-group">
+              <label for="setting-tx">Optional Transaction ID Override (hex)</label>
+              <input id="setting-tx" class="input full-width" type="text" placeholder="Auto-probe (e.g. 0x1F or 0x3F)" />
+            </div>
+          </div>
+
+          <div class="config-path-bar">
+            <span class="muted">Config file:</span>
+            <code id="config-path-value">%APPDATA%\RayzerSynapseLite\config.json</code>
+          </div>
+        </div>
+      </section>
+
+      <!-- Bottom Status Strip -->
+      <footer class="status-strip">
+        <span id="status-message">Ready</span>
+        <span id="runtime-badge" class="runtime-badge">Native Rust Core</span>
+      </footer>
+    </main>
+  </div>
+
+  <script src="./app.js"></script>
+</body>
+</html>

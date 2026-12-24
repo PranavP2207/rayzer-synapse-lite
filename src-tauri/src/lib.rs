@@ -21,7 +21,6 @@ use std::path::PathBuf;
 use std::sync::{Arc, RwLock};
 use tauri::menu::{Menu, MenuItem, PredefinedMenuItem, Submenu};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
-use tauri::window::{Effect, EffectsBuilder};
 use tauri::{
     AppHandle, Emitter, Manager, RunEvent, State, Theme, WebviewUrl, WebviewWindowBuilder,
     WindowEvent,
@@ -70,16 +69,14 @@ impl SharedAppState {
 fn build_settings_window(handle: &AppHandle) {
     let builder = WebviewWindowBuilder::new(handle, "main", WebviewUrl::App("index.html".into()))
         .title("Rayzer Synapse Lite")
-        .inner_size(1020.0, 700.0)
+        .inner_size(1040.0, 720.0)
         .min_inner_size(880.0, 600.0)
         .center()
         .focused(true)
         .resizable(true)
-        .transparent(true)
         .theme(Some(Theme::Dark));
 
     if let Ok(win) = builder.build() {
-        let _ = win.set_effects(EffectsBuilder::new().effect(Effect::Mica).build());
         if let Some(st) = handle.try_state::<Arc<SharedAppState>>() {
             st.remapper.set_ui_listening(true);
         }

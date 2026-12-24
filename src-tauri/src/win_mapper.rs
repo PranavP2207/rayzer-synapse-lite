@@ -20,8 +20,15 @@ pub enum TriggerPhase {
     Up,
 }
 
+#[cfg(windows)]
+enum WorkerMsg {
+    Activity(String),
+    Action(ActionConfig, TriggerPhase),
+}
+
 pub struct MouseRemapper {
     enabled: Arc<AtomicBool>,
+    notify_ui: Arc<AtomicBool>,
     #[cfg(windows)]
     hook_tid: Arc<std::sync::atomic::AtomicU32>,
 }
@@ -30,23 +37,27 @@ impl MouseRemapper {
     pub fn start(
         config: Arc<RwLock<AppConfig>>,
         on_lighting_next: Arc<dyn Fn() + Send + Sync>,
+        on_trigger: Arc<dyn Fn(&str) + Send + Sync>,
     ) -> Self {
         let enabled = Arc::new(AtomicBool::new(true));
+        let notify_ui = Arc::new(AtomicBool::new(false));
         #[cfg(windows)]
         let hook_tid = Arc::new(std::sync::atomic::AtomicU32::new(0));
 
         #[cfg(windows)]
         {
-            let (tx, rx) = mpsc::channel::<(ActionConfig, TriggerPhase)>();
+            let (tx, rx) = mpsc::channel::<WorkerMsg>();
             let lighting_cb = on_lighting_next.clone();
+            let trigger_cb = on_trigger.clone();
             std::thread::Builder::new()
                 .name("action-worker".into())
-                .spawn(move || win_impl::worker_loop(rx, lighting_cb))
+                .spawn(move || win_impl::worker_loop(rx, lighting_cb, trigger_cb))
                 .ok();
 
             let _ = win_impl::HOOK_STATE.set(win_impl::HookState {
                 config,
                 enabled: enabled.clone(),
+                notify_ui: notify_ui.clone(),
                 tx,
                 suppressed: Mutex::new(HashMap::new()),
                 last_hwheel: Mutex::new(Instant::now() - Duration::from_secs(10)),
@@ -60,13 +71,18 @@ impl MouseRemapper {
         }
 
         #[cfg(not(windows))]
-        let _ = (config, on_lighting_next);
+        let _ = (config, on_lighting_next, on_trigger);
 
         Self {
             enabled,
+            notify_ui,
             #[cfg(windows)]
             hook_tid,
         }
+    }
+
+    pub fn set_ui_listening(&self, val: bool) {
+        self.notify_ui.store(val, Ordering::Relaxed);
     }
 
     pub fn is_enabled(&self) -> bool {
@@ -138,7 +154,8 @@ mod win_impl {
     pub struct HookState {
         pub config: Arc<RwLock<AppConfig>>,
         pub enabled: Arc<AtomicBool>,
-        pub tx: mpsc::Sender<(ActionConfig, TriggerPhase)>,
+        pub notify_ui: Arc<AtomicBool>,
+        pub tx: mpsc::Sender<WorkerMsg>,
         pub suppressed: Mutex<HashMap<String, (ActionConfig, Instant)>>,
         pub last_hwheel: Mutex<Instant>,
     }
@@ -322,14 +339,22 @@ mod win_impl {
     }
 
     pub fn worker_loop(
-        rx: mpsc::Receiver<(ActionConfig, TriggerPhase)>,
+        rx: mpsc::Receiver<WorkerMsg>,
         on_lighting_next: Arc<dyn Fn() + Send + Sync>,
+        on_trigger: Arc<dyn Fn(&str) + Send + Sync>,
     ) {
         let mut cycle_snapshot: Vec<isize> = Vec::new();
         let mut cycle_cursor: usize = 0;
         let mut cycle_last = Instant::now() - Duration::from_secs(60);
 
-        for (action, phase) in rx {
+        for msg in rx {
+            let (action, phase) = match msg {
+                WorkerMsg::Activity(trig) => {
+                    on_trigger(&trig);
+                    continue;
+                }
+                WorkerMsg::Action(a, p) => (a, p),
+            };
             if let ActionConfig::Hotkey { ref keys, hold: true } = action {
                 if let Ok(vks) = parse_hotkey_combo(keys) {
                     let inputs: Vec<INPUT> = match phase {
@@ -454,30 +479,35 @@ mod win_impl {
             if let Ok(mut map) = state.suppressed.lock() {
                 if let Some((prev, _)) = map.remove(trigger) {
                     if matches!(prev, ActionConfig::Hotkey { hold: true, .. }) {
-                        let _ = state.tx.send((prev, TriggerPhase::Up));
+                        let _ = state.tx.send(WorkerMsg::Action(prev, TriggerPhase::Up));
                     }
                     return true;
                 }
             }
             return false;
         }
-        if is_down && state.enabled.load(Ordering::Relaxed) {
-            // Only keyboard keys produce OS key auto-repeat; never lock out mouse buttons if UP was missed
-            if is_keyboard {
-                if let Ok(map) = state.suppressed.lock() {
-                    if let Some((_, ts)) = map.get(trigger) {
-                        if ts.elapsed() < KEY_REPEAT_STALE_TIMEOUT {
-                            return true; // swallow OS key auto-repeat
+        if is_down {
+            if state.notify_ui.load(Ordering::Relaxed) {
+                let _ = state.tx.send(WorkerMsg::Activity(trigger.to_string()));
+            }
+            if state.enabled.load(Ordering::Relaxed) {
+                // Only keyboard keys produce OS key auto-repeat; never lock out mouse buttons if UP was missed
+                if is_keyboard {
+                    if let Ok(map) = state.suppressed.lock() {
+                        if let Some((_, ts)) = map.get(trigger) {
+                            if ts.elapsed() < KEY_REPEAT_STALE_TIMEOUT {
+                                return true; // swallow OS key auto-repeat
+                            }
                         }
                     }
                 }
-            }
-            if let Some(action) = resolve_active(state, trigger) {
-                if let Ok(mut map) = state.suppressed.lock() {
-                    map.insert(trigger.to_string(), (action.clone(), Instant::now()));
+                if let Some(action) = resolve_active(state, trigger) {
+                    if let Ok(mut map) = state.suppressed.lock() {
+                        map.insert(trigger.to_string(), (action.clone(), Instant::now()));
+                    }
+                    let _ = state.tx.send(WorkerMsg::Action(action, TriggerPhase::Down));
+                    return true;
                 }
-                let _ = state.tx.send((action, TriggerPhase::Down));
-                return true;
             }
         }
         false
@@ -528,18 +558,25 @@ mod win_impl {
                     ) {
                         return 1;
                     }
-                } else if msg == WM_MOUSEHWHEEL && state.enabled.load(Ordering::Relaxed) {
+                } else if msg == WM_MOUSEHWHEEL {
                     let delta = ((info.mouseData >> 16) & 0xFFFF) as i16;
                     if delta != 0 {
                         let trig = if delta > 0 { "hwheel_right" } else { "hwheel_left" };
-                        if let Some(action) = resolve_active(state, trig) {
-                            if let Ok(mut last) = state.last_hwheel.lock() {
-                                if last.elapsed() > HWHEEL_DEBOUNCE {
-                                    *last = Instant::now();
-                                    let _ = state.tx.send((action, TriggerPhase::Down));
+                        if state.notify_ui.load(Ordering::Relaxed) {
+                            let _ = state.tx.send(WorkerMsg::Activity(trig.to_string()));
+                        }
+                        if state.enabled.load(Ordering::Relaxed) {
+                            if let Some(action) = resolve_active(state, trig) {
+                                if let Ok(mut last) = state.last_hwheel.lock() {
+                                    if last.elapsed() > HWHEEL_DEBOUNCE {
+                                        *last = Instant::now();
+                                        let _ = state
+                                            .tx
+                                            .send(WorkerMsg::Action(action, TriggerPhase::Down));
+                                    }
                                 }
+                                return 1; // always suppress raw hwheel when bound
                             }
-                            return 1; // always suppress raw hwheel when bound
                         }
                     }
                 }

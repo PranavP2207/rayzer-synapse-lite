@@ -13,10 +13,12 @@
     <!-- Left Navigation Rail -->
     <aside class="sidebar" aria-label="Primary navigation">
       <div class="brand">
-        <svg class="brand-mark" viewBox="0 0 28 28" aria-hidden="true">
-          <rect x="2" y="2" width="24" height="24" rx="6" fill="#1b221a" stroke="#2d3c2b" stroke-width="1.5" />
-          <path d="M9 19V9h5.6c2.2 0 3.7 1.2 3.7 3.1 0 1.4-.8 2.4-2.1 2.8L19 19h-2.5l-2.4-3.7h-2.6V19H9zm2.5-5.6h2.9c1 0 1.6-.5 1.6-1.3s-.6-1.3-1.6-1.3h-2.9v2.6z" fill="#44d62c" />
-        </svg>
+        <div class="brand-mark-wrap">
+          <svg class="brand-mark" viewBox="0 0 28 28" aria-hidden="true">
+            <rect x="1.5" y="1.5" width="25" height="25" rx="7" fill="#131c14" stroke="#2f522b" stroke-width="1.4" />
+            <path d="M9.5 19V9h5.3c2.1 0 3.6 1.15 3.6 3 0 1.35-.78 2.35-2.05 2.75L19 19h-2.45l-2.3-3.6h-2.35V19H9.5zm2.4-5.45h2.65c.95 0 1.5-.48 1.5-1.28s-.55-1.27-1.5-1.27H11.9v2.55z" fill="#44d62c" />
+          </svg>
+        </div>
         <div class="brand-copy">
           <span class="brand-name">Rayzer Lite</span>
           <span class="brand-ver">v0.2 · Native Rust</span>
@@ -25,33 +27,42 @@
 
       <nav class="nav-list">
         <button id="nav-buttons" class="nav-item active" data-tab="buttons" type="button">
-          <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true">
-            <rect x="5" y="2.5" width="10" height="15" rx="5" />
-            <line x1="10" y1="2.5" x2="10" y2="8.5" />
-            <line x1="10" y1="5.5" x2="10" y2="7.5" stroke-width="2.2" stroke-linecap="round" />
+          <!-- Lucide: mouse -->
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <rect x="5" y="2" width="14" height="20" rx="7" />
+            <path d="M12 6v4" />
           </svg>
           <span>Mouse Buttons</span>
         </button>
 
         <button id="nav-lighting" class="nav-item" data-tab="lighting" type="button">
-          <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true">
-            <circle cx="10" cy="10" r="3.6" />
-            <path d="M10 2.5v2M10 15.5v2M2.5 10h2M15.5 10h2M4.7 4.7l1.4 1.4M13.9 13.9l1.4 1.4M15.3 4.7l-1.4 1.4M6.1 13.9l-1.4 1.4" stroke-linecap="round" />
+          <!-- Lucide: sparkles -->
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M9.937 15.5A2 2 0 0 0 8.5 14.063l-6.135-1.582a.5.5 0 0 1 0-.962L8.5 9.936A2 2 0 0 0 9.937 8.5l1.582-6.135a.5.5 0 0 1 .963 0L14.063 8.5A2 2 0 0 0 15.5 9.937l6.135 1.581a.5.5 0 0 1 0 .964L15.5 14.063a2 2 0 0 0-1.437 1.437l-1.582 6.135a.5.5 0 0 1-.963 0z" />
+            <path d="M20 3v4M22 5h-4M4 17v2M5 18H3" />
           </svg>
           <span>RGB Lighting</span>
         </button>
 
         <button id="nav-settings" class="nav-item" data-tab="settings" type="button">
-          <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true">
-            <circle cx="10" cy="10" r="2.6" />
-            <path d="M10 3v1.6M10 15.4V17M3 10h1.6M15.4 10H17M5.1 5.1l1.1 1.1M13.8 13.8l1.1 1.1M14.9 5.1l-1.1 1.1M6.2 13.8l-1.1 1.1" stroke-linecap="round" />
+          <!-- Lucide: sliders-horizontal -->
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <line x1="21" x2="14" y1="4" y2="4" />
+            <line x1="10" x2="3" y1="4" y2="4" />
+            <line x1="21" x2="12" y1="12" y2="12" />
+            <line x1="8" x2="3" y1="12" y2="12" />
+            <line x1="21" x2="16" y1="20" y2="20" />
+            <line x1="12" x2="3" y1="20" y2="20" />
+            <line x1="14" x2="14" y1="2" y2="6" />
+            <line x1="8" x2="8" y1="10" y2="14" />
+            <line x1="16" x2="16" y1="18" y2="22" />
           </svg>
           <span>Settings</span>
         </button>
       </nav>
 
       <div class="sidebar-footer">
-        <div class="remap-toggle-row">
+        <div class="sidebar-card remap-toggle-row">
           <div class="remap-meta">
             <span class="remap-label">Button Remapper</span>
             <span id="remap-state-text" class="remap-sub">Active in tray</span>
@@ -62,15 +73,30 @@
           </label>
         </div>
 
-        <div class="device-box">
+        <div class="sidebar-card device-box">
           <div class="device-row">
             <span id="device-dot" class="status-dot"></span>
             <span id="device-name" class="device-name">Checking mouse…</span>
           </div>
           <span id="device-meta" class="device-meta">USB HID Protocol 2.5</span>
           <div class="device-actions">
-            <button id="btn-probe" class="btn btn-subtle btn-sm" type="button">Probe</button>
-            <button id="btn-onboard" class="btn btn-subtle btn-sm" type="button">Onboard</button>
+            <button id="btn-probe" class="btn btn-subtle btn-sm" type="button">
+              <svg class="icon-xs" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" />
+                <path d="M3 3v5h5" />
+                <path d="M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16" />
+                <path d="M16 16h5v5" />
+              </svg>
+              <span>Probe</span>
+            </button>
+            <button id="btn-onboard" class="btn btn-subtle btn-sm" type="button">
+              <svg class="icon-xs" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <rect width="16" height="16" x="4" y="4" rx="2" />
+                <rect width="6" height="6" x="9" y="9" rx="1" />
+                <path d="M15 2v2M15 20v2M2 15h2M2 9h2M20 15h2M20 9h2M9 2v2M9 20v2" />
+              </svg>
+              <span>Onboard</span>
+            </button>
           </div>
         </div>
       </div>
@@ -83,12 +109,17 @@
         <header class="view-header">
           <div>
             <h1 id="heading-buttons">Mouse Buttons</h1>
-            <p class="view-subtitle">Click a button on the mouse to bind app switching, hotkeys, media, or per-app overrides.</p>
+            <p class="view-subtitle">Select a button or press it on your mouse to customize app switching, hotkeys, and per-app overrides.</p>
           </div>
           <div class="profile-bar">
             <label class="sr-only" for="profile-select">Profile Scope</label>
             <select id="profile-select" class="select"></select>
-            <button id="btn-add-profile" class="btn btn-subtle" type="button">+ App</button>
+            <button id="btn-add-profile" class="btn btn-subtle" type="button">
+              <svg class="icon-xs" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true">
+                <path d="M12 5v14M5 12h14" />
+              </svg>
+              <span>App</span>
+            </button>
             <button id="btn-remove-profile" class="btn btn-danger-ghost hidden" type="button">Remove</button>
           </div>
         </header>
@@ -97,14 +128,21 @@
           <!-- Interactive Mouse Diagram + Quick Summary List -->
           <div class="mouse-stage">
             <div class="mouse-canvas-wrap">
+              <div id="mouse-ambient-glow" class="mouse-ambient-glow" aria-hidden="true"></div>
+              <span id="live-click-badge" class="live-click-badge">Live click test</span>
               <svg id="mouse-svg" class="mouse-svg" viewBox="0 0 260 320" role="img" aria-label="Interactive Razer mouse button selector">
                 <defs>
-                  <linearGradient id="mouse-body-grad" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="0%" stop-color="#262b33" />
-                    <stop offset="100%" stop-color="#171a20" />
+                  <linearGradient id="mouse-body-grad" x1="0" y1="0" x2="0.2" y2="1">
+                    <stop offset="0%" stop-color="#2c323d" />
+                    <stop offset="52%" stop-color="#1b1f27" />
+                    <stop offset="100%" stop-color="#12151b" />
                   </linearGradient>
-                  <filter id="led-soft" x="-40%" y="-40%" width="180%" height="180%">
-                    <feGaussianBlur stdDeviation="4" result="blur" />
+                  <linearGradient id="mouse-rim-grad" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="0%" stop-color="rgba(255,255,255,0.22)" />
+                    <stop offset="100%" stop-color="rgba(255,255,255,0.04)" />
+                  </linearGradient>
+                  <filter id="led-soft" x="-50%" y="-50%" width="200%" height="200%">
+                    <feGaussianBlur stdDeviation="5" result="blur" />
                     <feMerge>
                       <feMergeNode in="blur" />
                       <feMergeNode in="SourceGraphic" />
@@ -112,46 +150,52 @@
                   </filter>
                 </defs>
 
-                <!-- Underglow strip -->
-                <path id="svg-underglow" d="M68 238 C82 288, 178 288, 192 238" fill="none" stroke="#44d62c" stroke-width="4" stroke-linecap="round" opacity="0.65" filter="url(#led-soft)" />
+                <!-- Ambient underglow strip -->
+                <path id="svg-underglow" d="M68 236 C82 292, 178 292, 192 236" fill="none" stroke="#44d62c" stroke-width="5" stroke-linecap="round" opacity="0.65" filter="url(#led-soft)" />
 
-                <!-- Mouse shell -->
-                <path d="M130 22 C84 22, 58 64, 58 134 C58 214, 72 282, 130 282 C188 282, 202 214, 202 134 C202 64, 176 22, 130 22 Z" fill="url(#mouse-body-grad)" stroke="#323944" stroke-width="1.8" />
-                <line x1="130" y1="22" x2="130" y2="112" stroke="#2f3640" stroke-width="1.5" />
-                <path d="M62 114 Q130 124 198 114" fill="none" stroke="#282e37" stroke-width="1.2" />
+                <!-- Ergonomic mouse shell -->
+                <path d="M130 20 C85 20, 56 58, 56 132 C56 218, 72 288, 130 288 C188 288, 204 218, 204 132 C204 58, 175 20, 130 20 Z" fill="url(#mouse-body-grad)" stroke="url(#mouse-rim-grad)" stroke-width="1.6" />
 
-                <!-- Glowing Logo -->
-                <circle id="svg-logo-led" cx="130" cy="210" r="14" fill="#44d62c" opacity="0.88" filter="url(#led-soft)" />
-                <circle cx="130" cy="210" r="8" fill="#15181d" opacity="0.55" />
+                <!-- Subtle shell contour lines -->
+                <line x1="130" y1="21" x2="130" y2="112" stroke="rgba(255,255,255,0.09)" stroke-width="1.3" />
+                <path d="M61 114 Q130 125 199 114" fill="none" stroke="rgba(255,255,255,0.07)" stroke-width="1.1" />
+                <path d="M74 166 C71 210, 82 254, 110 272" fill="none" stroke="rgba(255,255,255,0.04)" stroke-width="1.2" stroke-linecap="round" />
+
+                <!-- Glowing Logo Emblem -->
+                <circle id="svg-logo-led" cx="130" cy="212" r="15" fill="#44d62c" opacity="0.88" filter="url(#led-soft)" />
+                <circle cx="130" cy="212" r="9" fill="#141820" opacity="0.6" />
+                <circle cx="130" cy="212" r="3.2" fill="#ffffff" opacity="0.22" />
 
                 <!-- Interactive Hotspots -->
                 <g class="hotspot" data-trigger="middle" tabindex="0" role="button" aria-label="Scroll wheel click">
-                  <rect id="svg-scroll-led" x="119" y="50" width="22" height="46" rx="10" fill="#2b323c" stroke="#44d62c" stroke-width="1.6" />
-                  <text x="130" y="77" text-anchor="middle">M</text>
+                  <rect id="svg-scroll-led" x="118" y="48" width="24" height="48" rx="11" fill="#232934" stroke="#44d62c" stroke-width="1.6" />
+                  <line x1="124" y1="58" x2="136" y2="58" stroke="rgba(255,255,255,0.22)" stroke-width="1.2" stroke-linecap="round" />
+                  <line x1="124" y1="86" x2="136" y2="86" stroke="rgba(255,255,255,0.22)" stroke-width="1.2" stroke-linecap="round" />
+                  <text x="130" y="76" text-anchor="middle">M</text>
                 </g>
 
                 <g class="hotspot" data-trigger="hwheel_left" tabindex="0" role="button" aria-label="Tilt wheel left">
-                  <rect x="86" y="61" width="26" height="24" rx="6" />
-                  <text x="99" y="77" text-anchor="middle">◄</text>
+                  <rect x="84" y="60" width="26" height="24" rx="7" />
+                  <text x="97" y="76" text-anchor="middle">◄</text>
                 </g>
 
                 <g class="hotspot" data-trigger="hwheel_right" tabindex="0" role="button" aria-label="Tilt wheel right">
-                  <rect x="148" y="61" width="26" height="24" rx="6" />
-                  <text x="161" y="77" text-anchor="middle">►</text>
+                  <rect x="150" y="60" width="26" height="24" rx="7" />
+                  <text x="163" y="76" text-anchor="middle">►</text>
                 </g>
 
                 <g class="hotspot" data-trigger="xbutton2" tabindex="0" role="button" aria-label="Side forward button M5">
-                  <rect x="34" y="102" width="32" height="40" rx="8" />
-                  <text x="50" y="126" text-anchor="middle">M5</text>
+                  <rect x="30" y="100" width="34" height="42" rx="9" />
+                  <text x="47" y="125" text-anchor="middle">M5</text>
                 </g>
 
                 <g class="hotspot" data-trigger="xbutton1" tabindex="0" role="button" aria-label="Side back button M4">
-                  <rect x="34" y="148" width="32" height="40" rx="8" />
-                  <text x="50" y="172" text-anchor="middle">M4</text>
+                  <rect x="30" y="148" width="34" height="42" rx="9" />
+                  <text x="47" y="173" text-anchor="middle">M4</text>
                 </g>
 
                 <g class="hotspot" data-trigger="f13" tabindex="0" role="button" aria-label="Extra button F13">
-                  <rect x="108" y="126" width="44" height="24" rx="7" />
+                  <rect x="106" y="126" width="48" height="24" rx="8" />
                   <text x="130" y="142" text-anchor="middle">F13</text>
                 </g>
               </svg>
@@ -163,8 +207,10 @@
           <!-- Button Inspector Panel -->
           <div class="inspector-panel">
             <div class="inspector-head">
-              <span id="editor-trigger-badge" class="trigger-tag">xbutton1</span>
-              <h2 id="editor-btn-title">Side Back (Mouse 4)</h2>
+              <div class="inspector-head-row">
+                <span id="editor-trigger-badge" class="trigger-tag">xbutton1</span>
+              </div>
+              <h2 id="editor-btn-title">Side Back (M4)</h2>
               <p id="editor-btn-desc" class="muted">Lower thumb side button</p>
             </div>
 
@@ -177,8 +223,19 @@
             <div id="action-extra-fields" class="extra-fields"></div>
 
             <div class="inspector-footer">
-              <button id="btn-reset-binding" class="btn btn-subtle" type="button">Reset to Default</button>
-              <button id="btn-save-binding" class="btn btn-primary" type="button">Save &amp; Apply</button>
+              <button id="btn-reset-binding" class="btn btn-subtle" type="button">
+                <svg class="icon-xs" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" />
+                  <path d="M3 3v5h5" />
+                </svg>
+                <span>Reset Default</span>
+              </button>
+              <button id="btn-save-binding" class="btn btn-primary" type="button">
+                <svg class="icon-xs" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M20 6 9 17l-5-5" />
+                </svg>
+                <span>Save &amp; Apply</span>
+              </button>
             </div>
           </div>
         </div>
@@ -189,11 +246,21 @@
         <header class="view-header">
           <div>
             <h1 id="heading-lighting">RGB Lighting</h1>
-            <p class="view-subtitle">Control your Razer mouse LEDs directly over USB HID Protocol 2.5 — no Synapse required.</p>
+            <p class="view-subtitle">Control your Razer mouse LEDs directly over USB HID Protocol 2.5 — zero background bloat.</p>
           </div>
           <div class="header-actions">
-            <button id="btn-apply-live" class="btn btn-subtle" type="button">Apply Live</button>
-            <button id="btn-save-preset" class="btn btn-primary" type="button">Save &amp; Apply Preset</button>
+            <button id="btn-apply-live" class="btn btn-subtle" type="button">
+              <svg class="icon-xs" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <polygon points="6 3 20 12 6 21 6 3" />
+              </svg>
+              <span>Apply Live</span>
+            </button>
+            <button id="btn-save-preset" class="btn btn-primary" type="button">
+              <svg class="icon-xs" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M20 6 9 17l-5-5" />
+              </svg>
+              <span>Save &amp; Apply</span>
+            </button>
           </div>
         </header>
 
@@ -297,27 +364,50 @@
         <header class="view-header">
           <div>
             <h1 id="heading-settings">Settings &amp; Startup</h1>
-            <p class="view-subtitle">Closing this window destroys WebView2 and leaves only the ~5 MB Rust tray engine running.</p>
+            <p class="view-subtitle">Closing this window destroys WebView2 completely, leaving only the ~4 MB Rust tray engine running.</p>
           </div>
-          <button id="btn-save-settings" class="btn btn-primary" type="button">Save Settings</button>
+          <button id="btn-save-settings" class="btn btn-primary" type="button">
+            <svg class="icon-xs" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M20 6 9 17l-5-5" />
+            </svg>
+            <span>Save Settings</span>
+          </button>
         </header>
 
         <div class="settings-stack">
+          <div class="settings-section-label">Permissions &amp; Startup</div>
+
           <div class="setting-row">
-            <div>
-              <div class="setting-title-row">
-                <span class="setting-title">Administrator Mode</span>
-                <span id="admin-status-pill" class="status-pill">Standard</span>
+            <div class="setting-leading">
+              <div class="setting-icon">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z" />
+                  <path d="m9 12 2 2 4-4" />
+                </svg>
               </div>
-              <div id="admin-status-desc" class="setting-desc">Required by Windows (UIPI) so mouse remapping &amp; app switching work while Administrator windows like Task Manager are focused.</div>
+              <div>
+                <div class="setting-title-row">
+                  <span class="setting-title">Administrator Mode</span>
+                  <span id="admin-status-pill" class="status-pill">Standard</span>
+                </div>
+                <div id="admin-status-desc" class="setting-desc">Required by Windows (UIPI) so mouse remapping &amp; app switching work while elevated windows like Task Manager are focused.</div>
+              </div>
             </div>
             <button id="btn-restart-admin" class="btn btn-subtle" type="button">Restart as Admin</button>
           </div>
 
           <div class="setting-row">
-            <div>
-              <div class="setting-title">Start silently with Windows</div>
-              <div class="setting-desc">Boots Rayzer Lite straight to the system tray (<code>--minimized</code>) via Registry Run or Task Scheduler.</div>
+            <div class="setting-leading">
+              <div class="setting-icon">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M12 2v10" />
+                  <path d="M18.4 6.6a9 9 0 1 1-12.77.04" />
+                </svg>
+              </div>
+              <div>
+                <div class="setting-title">Start silently with Windows</div>
+                <div class="setting-desc">Boots straight to the system tray (<code>--minimized</code>) at ~4 MB RAM without opening WebView2.</div>
+              </div>
             </div>
             <label class="switch" aria-label="Start with Windows">
               <input id="setting-startup" type="checkbox" />
@@ -326,15 +416,24 @@
           </div>
 
           <div class="setting-row">
-            <div>
-              <div class="setting-title">Start elevated at login (no UAC prompt)</div>
-              <div id="elevated-startup-desc" class="setting-desc">Registers a Windows Task Scheduler logon task with highest privileges so Admin mode starts silently on boot (even on battery).</div>
+            <div class="setting-leading">
+              <div class="setting-icon">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M12 16v5M16 14v7M20 10v11M22 3l-8.646 8.646a.5.5 0 0 1-.708 0L9.354 8.354a.5.5 0 0 0-.707 0L2 15M4 18v3M8 14v7" />
+                </svg>
+              </div>
+              <div>
+                <div class="setting-title">Start elevated at login (no UAC prompt)</div>
+                <div id="elevated-startup-desc" class="setting-desc">Registers a Windows Task Scheduler logon task with highest privileges so Admin mode starts silently on boot (even on battery).</div>
+              </div>
             </div>
             <label class="switch" aria-label="Start elevated at login">
               <input id="setting-elevated-startup" type="checkbox" disabled />
               <span class="switch-track"></span>
             </label>
           </div>
+
+          <div class="settings-section-label">Hardware &amp; Device</div>
 
           <div class="setting-row">
             <div>
@@ -369,10 +468,12 @@
             </label>
           </div>
 
+          <div class="settings-section-label">Advanced Overrides</div>
+
           <div class="grid-2 advanced-box">
             <div class="form-group">
               <label for="setting-pid">Optional Product ID Override (hex)</label>
-              <input id="setting-pid" class="input full-width" type="text" placeholder="Auto-detect (e.g. 0x0084)" />
+              <input id="setting-pid" class="input full-width" type="text" placeholder="Auto-detect (e.g. 0x0098)" />
             </div>
             <div class="form-group">
               <label for="setting-tx">Optional Transaction ID Override (hex)</label>
@@ -383,6 +484,7 @@
           <div class="config-path-bar">
             <span class="muted">Config file:</span>
             <code id="config-path-value">%APPDATA%\RayzerSynapseLite\config.json</code>
+            <button id="btn-copy-config-path" class="btn btn-subtle btn-sm copy-path-btn" type="button" title="Copy config file path">Copy</button>
           </div>
         </div>
       </section>
@@ -394,6 +496,9 @@
       </footer>
     </main>
   </div>
+
+  <!-- Floating Toast Container -->
+  <div id="toast-container" class="toast-container" aria-live="polite" aria-atomic="true"></div>
 
   <script src="./app.js"></script>
 </body>

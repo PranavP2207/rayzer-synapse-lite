@@ -8,20 +8,7 @@
   },
   "app": {
     "withGlobalTauri": true,
-    "windows": [
-      {
-        "label": "main",
-        "title": "Rayzer Synapse Lite",
-        "width": 980,
-        "height": 680,
-        "minWidth": 860,
-        "minHeight": 580,
-        "resizable": true,
-        "center": true,
-        "focus": true,
-        "backgroundColor": "#0e1012"
-      }
-    ],
+    "windows": [],
     "security": {
       "csp": "default-src 'self' ipc: http://ipc.localhost https://ipc.localhost; connect-src 'self' ipc: http://ipc.localhost https://ipc.localhost; style-src 'self' 'unsafe-inline'; img-src 'self' data:; script-src 'self'"
     }

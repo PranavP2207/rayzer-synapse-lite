@@ -44,12 +44,36 @@ const MOUSE_OPTIONS = [
 ];
 
 const EFFECTS = [
-  { key: "static", label: "Static" },
-  { key: "breathing", label: "Breathing" },
-  { key: "spectrum", label: "Spectrum" },
-  { key: "wave", label: "Wave" },
-  { key: "reactive", label: "Reactive" },
-  { key: "off", label: "Off" },
+  {
+    key: "static",
+    label: "Static",
+    icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="3" fill="currentColor"/></svg>',
+  },
+  {
+    key: "breathing",
+    label: "Breathing",
+    icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12.8 19.6A2 2 0 1 0 14 16H2"/><path d="M17.5 8a2.5 2.5 0 1 1 2 4H2"/><path d="M9.8 4.4A2 2 0 1 1 11 8H2"/></svg>',
+  },
+  {
+    key: "spectrum",
+    label: "Spectrum",
+    icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>',
+  },
+  {
+    key: "wave",
+    label: "Wave",
+    icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 6c.6.5 1.2 1 2.5 1C7 7 7 5 9.5 5c2.6 0 2.4 2 5 2 2.5 0 2.5-2 5-2 1.3 0 1.9.5 2.5 1"/><path d="M2 12c.6.5 1.2 1 2.5 1 2.5 0 2.5-2 5-2 2.6 0 2.4 2 5 2 2.5 0 2.5-2 5-2 1.3 0 1.9.5 2.5 1"/><path d="M2 18c.6.5 1.2 1 2.5 1 2.5 0 2.5-2 5-2 2.6 0 2.4 2 5 2 2.5 0 2.5-2 5-2 1.3 0 1.9.5 2.5 1"/></svg>',
+  },
+  {
+    key: "reactive",
+    label: "Reactive",
+    icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 14a1 1 0 0 1-.78-1.63l9.9-10.2a.5.5 0 0 1 .86.46l-1.92 6.02A1 1 0 0 0 13 10h7a1 1 0 0 1 .78 1.63l-9.9 10.2a.5.5 0 0 1-.86-.46l1.92-6.02A1 1 0 0 0 11 14z"/></svg>',
+  },
+  {
+    key: "off",
+    label: "Off",
+    icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18.36 6.64A9 9 0 0 1 20.77 15"/><path d="M6.16 6.16a9 9 0 1 0 12.68 12.68"/><path d="M12 2v4"/><path d="m2 2 20 20"/></svg>',
+  },
 ];
 
 const QUICK_COLORS = [
@@ -100,6 +124,7 @@ const DEFAULT_CONFIG = {
 function isTauriRuntime() {
   return Boolean(window.__TAURI__ && window.__TAURI__.core && window.__TAURI__.core.invoke);
 }
+
 const mockStore = {
   config: structuredClone(DEFAULT_CONFIG),
   remappingEnabled: true,
@@ -112,7 +137,6 @@ async function invokeBackend(cmd, args = {}) {
   if (isTauriRuntime()) {
     return window.__TAURI__.core.invoke(cmd, args);
   }
-  // Browser preview fallback so the UI can be interactively verified outside Windows
   switch (cmd) {
     case "get_config":
       return structuredClone(mockStore.config);
@@ -122,11 +146,11 @@ async function invokeBackend(cmd, args = {}) {
     case "probe_devices":
       return [
         {
-          product_name: "Razer DeathAdder V3 (Preview)",
+          product_name: "Razer DeathAdder Essential (Preview)",
           vendor_id: 0x1532,
-          product_id: 0x00b6,
+          product_id: 0x0098,
           transaction_id: 0x1f,
-          firmware_version: "v2.04",
+          firmware_version: "v1.00",
           probed: true,
           looks_like_mouse: true,
         },
@@ -187,8 +211,52 @@ const state = {
 
 const $ = (id) => document.getElementById(id);
 
-function setStatus(msg) {
-  $("status-message").textContent = msg;
+function setStatus(msg, toastKind = null) {
+  const el = $("status-message");
+  if (el) el.textContent = msg;
+  if (toastKind) showToast(msg, toastKind);
+}
+
+function showToast(message, kind = "success") {
+  const container = $("toast-container");
+  if (!container) return;
+  const toast = document.createElement("div");
+  toast.className = `toast ${kind}`;
+  toast.innerHTML = `<span class="toast-dot"></span><span></span>`;
+  toast.querySelector("span:last-child").textContent = message;
+  container.appendChild(toast);
+
+  // Keep stack compact
+  while (container.children.length > 3) {
+    container.firstElementChild.remove();
+  }
+
+  setTimeout(() => {
+    toast.classList.add("leaving");
+    setTimeout(() => toast.remove(), 220);
+  }, 2600);
+}
+
+function flashLiveTrigger(triggerId) {
+  const badge = $("live-click-badge");
+  const meta = BUTTON_CATALOG.find((b) => b.id === triggerId);
+  if (badge) {
+    badge.textContent = `Pressed: ${meta ? meta.name : triggerId}`;
+    badge.classList.add("active");
+    clearTimeout(badge._timer);
+    badge._timer = setTimeout(() => {
+      badge.textContent = "Live click test";
+      badge.classList.remove("active");
+    }, 1100);
+  }
+  const hotspot = document.querySelector(`.hotspot[data-trigger="${triggerId}"]`);
+  if (hotspot) {
+    hotspot.classList.add("is-pressed");
+    clearTimeout(hotspot._pressTimer);
+    hotspot._pressTimer = setTimeout(() => {
+      hotspot.classList.remove("is-pressed");
+    }, 280);
+  }
 }
 
 function actionToUiKey(action) {
@@ -234,8 +302,7 @@ function renderProfiles() {
   const sel = $("profile-select");
   const apps = Object.keys(state.config.per_app_bindings || {}).sort();
   sel.innerHTML = "";
-  const optGlobal = new Option("Global (All Apps)", "__global__");
-  sel.add(optGlobal);
+  sel.add(new Option("Global (All Apps)", "__global__"));
   for (const app of apps) {
     sel.add(new Option(`App: ${app}`, app));
   }
@@ -467,6 +534,11 @@ function renderPresetList() {
   });
 }
 
+function syncBrightnessSliderTrack(val) {
+  const slider = $("brightness-range");
+  if (slider) slider.style.setProperty("--pct", `${val}%`);
+}
+
 function loadPresetIntoEditor(idx) {
   const p = state.config.lighting.presets[idx];
   if (!p) return;
@@ -488,6 +560,7 @@ function loadPresetIntoEditor(idx) {
   const br = p.brightness ?? 80;
   $("brightness-range").value = String(br);
   $("brightness-value").textContent = `${br}%`;
+  syncBrightnessSliderTrack(br);
   $("zone-select").value = p.zone || "all";
   $("direction-select").value = p.direction || "right";
   $("speed-select").value = String(p.speed || 2);
@@ -539,6 +612,7 @@ function updateLightingPreview() {
   const logoLed = $("svg-logo-led");
   const scrollLed = $("svg-scroll-led");
   const underglow = $("svg-underglow");
+  const ambient = $("mouse-ambient-glow");
 
   const eff = state.editingEffect;
   const br = Number($("brightness-range").value);
@@ -585,6 +659,10 @@ function updateLightingPreview() {
     underglow.setAttribute("stroke", mouseGlow);
     underglow.setAttribute("opacity", String(opacity * 0.8));
   }
+  if (ambient) {
+    ambient.style.background = mouseGlow;
+    ambient.style.opacity = eff === "off" ? "0.02" : String(Math.max(0.05, (br / 100) * 0.16));
+  }
 }
 
 // --- Tab 3: Settings ---
@@ -628,7 +706,7 @@ function renderElevationStatus(status) {
 
 // --- Hardware Probe ---
 
-async function probeMouse() {
+async function probeMouse(notify = false) {
   setStatus("Probing connected Razer USB HID mouse…");
   try {
     const devices = await invokeBackend("probe_devices");
@@ -638,21 +716,25 @@ async function probeMouse() {
       dot.classList.add("connected");
       $("device-name").textContent = d.product_name;
       $("device-meta").textContent = `PID 0x${d.product_id.toString(16).toUpperCase().padStart(4, "0")} · ${d.firmware_version || "HID"} · tx 0x${d.transaction_id.toString(16).toUpperCase().padStart(2, "0")}`;
-      setStatus(`Connected: ${d.product_name}`);
+      setStatus(`Connected: ${d.product_name}`, notify ? "success" : null);
     } else {
       dot.classList.remove("connected");
       $("device-name").textContent = "No Razer mouse found";
       $("device-meta").textContent = "Plug in mouse and click Probe";
-      setStatus("No Razer Protocol 2.5 HID interface detected.");
+      setStatus("No Razer Protocol 2.5 HID interface detected.", notify ? "error" : null);
     }
   } catch (err) {
-    setStatus(`Probe error: ${err}`);
+    setStatus(`Probe error: ${err}`, notify ? "error" : null);
   }
 }
 
 // --- Initialization ---
 
 async function init() {
+  if (!isTauriRuntime()) {
+    document.documentElement.classList.add("browser-preview");
+  }
+
   initNavigation();
 
   // Populate action dropdown
@@ -663,14 +745,14 @@ async function init() {
     renderActionSubFields(actSel.value, existing);
   });
 
-  // Populate effect pills
+  // Populate effect cards with Lucide icons
   const effGrid = $("effect-grid");
   for (const ef of EFFECTS) {
     const b = document.createElement("button");
     b.type = "button";
     b.className = "effect-pill";
     b.dataset.effect = ef.key;
-    b.textContent = ef.label;
+    b.innerHTML = `${ef.icon}<span>${ef.label}</span>`;
     b.addEventListener("click", () => {
       state.editingEffect = ef.key;
       syncLightingUiVisibility();
@@ -731,7 +813,9 @@ async function init() {
   });
 
   $("brightness-range").addEventListener("input", (e) => {
-    $("brightness-value").textContent = `${e.target.value}%`;
+    const val = Number(e.target.value);
+    $("brightness-value").textContent = `${val}%`;
+    syncBrightnessSliderTrack(val);
     updateLightingPreview();
   });
 
@@ -764,7 +848,7 @@ async function init() {
     renderProfiles();
     renderButtonList();
     renderButtonEditor();
-    setStatus(`Editing per-app overrides for ${exe}.`);
+    setStatus(`Editing per-app overrides for ${exe}.`, "info");
   });
 
   $("btn-remove-profile").addEventListener("click", async () => {
@@ -777,9 +861,9 @@ async function init() {
     renderButtonEditor();
     try {
       await invokeBackend("save_config", { newConfig: state.config });
-      setStatus(`Removed per-app overrides for ${removed}.`);
+      setStatus(`Removed per-app overrides for ${removed}.`, "info");
     } catch (err) {
-      setStatus(`Save error: ${err.message || err}`);
+      setStatus(`Save error: ${err.message || err}`, "error");
     }
   });
 
@@ -790,9 +874,9 @@ async function init() {
     renderButtonEditor();
     try {
       await invokeBackend("save_config", { newConfig: state.config });
-      setStatus(`Reset ${state.selectedButton} to default.`);
+      setStatus(`Reset ${state.selectedButton} to default.`, "info");
     } catch (err) {
-      setStatus(`Save error: ${err.message || err}`);
+      setStatus(`Save error: ${err.message || err}`, "error");
     }
   });
 
@@ -802,9 +886,9 @@ async function init() {
       getCurrentBindingMap()[state.selectedButton] = action;
       await invokeBackend("save_config", { newConfig: state.config });
       renderButtonList();
-      setStatus(`Saved ${state.selectedButton} → ${summarizeAction(action)}`);
+      setStatus(`Saved ${state.selectedButton} → ${summarizeAction(action)}`, "success");
     } catch (err) {
-      setStatus(`Error: ${err.message || err}`);
+      setStatus(`Error: ${err.message || err}`, "error");
     }
   });
 
@@ -823,30 +907,38 @@ async function init() {
     state.selectedPresetIdx = presets.length - 1;
     renderPresetList();
     loadPresetIntoEditor(state.selectedPresetIdx);
+    setStatus("Created new lighting preset.", "info");
   });
 
   $("btn-del-preset").addEventListener("click", async () => {
     const presets = state.config.lighting.presets;
     if (presets.length <= 1) {
-      setStatus("Keep at least one lighting preset.");
+      setStatus("Keep at least one lighting preset.", "error");
       return;
     }
     presets.splice(state.selectedPresetIdx, 1);
     state.selectedPresetIdx = Math.max(0, state.selectedPresetIdx - 1);
     state.config.lighting.active_preset = Math.min(state.config.lighting.active_preset, presets.length - 1);
-    await invokeBackend("save_config", { newConfig: state.config });
-    renderPresetList();
-    loadPresetIntoEditor(state.selectedPresetIdx);
-    setStatus("Deleted lighting preset.");
+    try {
+      await invokeBackend("save_config", { newConfig: state.config });
+      renderPresetList();
+      loadPresetIntoEditor(state.selectedPresetIdx);
+      setStatus("Deleted lighting preset.", "info");
+    } catch (err) {
+      setStatus(`Delete error: ${err.message || err}`, "error");
+    }
   });
 
   $("btn-apply-live").addEventListener("click", async () => {
     try {
       const preset = buildPresetFromEditor();
       const ok = await invokeBackend("apply_lighting_preset", { preset });
-      setStatus(ok ? `Applied '${preset.name}' live to mouse.` : "Mouse did not respond (click Probe to check connection).");
+      setStatus(
+        ok ? `Applied '${preset.name}' live to mouse.` : "Mouse did not respond (click Probe to check connection).",
+        ok ? "success" : "error"
+      );
     } catch (err) {
-      setStatus(`Lighting error: ${err}`);
+      setStatus(`Lighting error: ${err}`, "error");
     }
   });
 
@@ -858,9 +950,12 @@ async function init() {
       await invokeBackend("save_config", { newConfig: state.config });
       renderPresetList();
       const ok = await invokeBackend("apply_lighting_preset", { preset });
-      setStatus(ok ? `Saved & applied '${preset.name}'.` : `Saved '${preset.name}' (mouse offline).`);
+      setStatus(
+        ok ? `Saved & applied '${preset.name}'.` : `Saved '${preset.name}' (mouse offline).`,
+        ok ? "success" : "info"
+      );
     } catch (err) {
-      setStatus(`Error: ${err}`);
+      setStatus(`Error: ${err}`, "error");
     }
   });
 
@@ -869,19 +964,22 @@ async function init() {
     try {
       const enabled = await invokeBackend("set_remapping_enabled", { enabled: e.target.checked });
       $("remap-state-text").textContent = enabled ? "Active in tray" : "Paused";
-      setStatus(enabled ? "Mouse button remapping enabled." : "Mouse button remapping paused.");
+      setStatus(enabled ? "Mouse button remapping enabled." : "Mouse button remapping paused.", "info");
     } catch (err) {
-      setStatus(`Remapper toggle error: ${err.message || err}`);
+      setStatus(`Remapper toggle error: ${err.message || err}`, "error");
     }
   });
 
-  $("btn-probe").addEventListener("click", probeMouse);
+  $("btn-probe").addEventListener("click", () => probeMouse(true));
   $("btn-onboard").addEventListener("click", async () => {
     try {
       const ok = await invokeBackend("set_normal_mode");
-      setStatus(ok ? "Mouse switched to Normal (Onboard) mode." : "Could not change mode (check Probe).");
+      setStatus(
+        ok ? "Mouse switched to Normal (Onboard) mode." : "Could not change mode (check Probe).",
+        ok ? "success" : "error"
+      );
     } catch (err) {
-      setStatus(`Mode switch error: ${err.message || err}`);
+      setStatus(`Mode switch error: ${err.message || err}`, "error");
     }
   });
 
@@ -892,10 +990,10 @@ async function init() {
       await invokeBackend("restart_as_admin");
       if (!isTauriRuntime()) {
         renderElevationStatus(await invokeBackend("get_elevation_status"));
-        setStatus("Preview switched to Administrator mode.");
+        setStatus("Preview switched to Administrator mode.", "success");
       }
     } catch (err) {
-      setStatus(`Elevation failed: ${err.message || err}`);
+      setStatus(`Elevation failed: ${err.message || err}`, "error");
     }
   });
 
@@ -903,10 +1001,10 @@ async function init() {
     try {
       const enabled = await invokeBackend("set_startup_enabled", { enabled: e.target.checked });
       renderElevationStatus(await invokeBackend("get_elevation_status"));
-      setStatus(enabled ? "Auto-start with Windows enabled." : "Auto-start with Windows disabled.");
+      setStatus(enabled ? "Auto-start with Windows enabled." : "Auto-start with Windows disabled.", "success");
     } catch (err) {
       e.target.checked = !e.target.checked;
-      setStatus(`Startup toggle failed: ${err.message || err}`);
+      setStatus(`Startup toggle failed: ${err.message || err}`, "error");
     }
   });
 
@@ -916,12 +1014,13 @@ async function init() {
       renderElevationStatus(status);
       setStatus(
         status.elevated_startup_enabled
-          ? "Elevated Task Scheduler startup enabled (no UAC prompt at login)."
-          : "Elevated startup disabled (reverted to standard startup)."
+          ? "Elevated startup enabled (no UAC prompt at login)."
+          : "Elevated startup disabled (reverted to standard startup).",
+        "success"
       );
     } catch (err) {
       e.target.checked = !e.target.checked;
-      setStatus(`Elevated startup failed: ${err.message || err}`);
+      setStatus(`Elevated startup failed: ${err.message || err}`, "error");
     }
   });
 
@@ -933,11 +1032,30 @@ async function init() {
       state.config.device.product_id = $("setting-pid").value.trim() || null;
       state.config.device.transaction_id = $("setting-tx").value.trim() || null;
       await invokeBackend("save_config", { newConfig: state.config });
-      setStatus("Device settings saved.");
+      setStatus("Device settings saved.", "success");
     } catch (err) {
-      setStatus(`Invalid settings: ${err}`);
+      setStatus(`Invalid settings: ${err}`, "error");
     }
   });
+
+  $("btn-copy-config-path").addEventListener("click", async () => {
+    const pathText = $("config-path-value").textContent || "";
+    try {
+      await navigator.clipboard.writeText(pathText);
+      setStatus("Copied config path to clipboard.", "info");
+    } catch {
+      setStatus(pathText, "info");
+    }
+  });
+
+  // Subscribe to live physical mouse button events from Rust backend
+  if (window.__TAURI__ && window.__TAURI__.event && window.__TAURI__.event.listen) {
+    window.__TAURI__.event.listen("mouse-trigger", (event) => {
+      if (typeof event.payload === "string") {
+        flashLiveTrigger(event.payload);
+      }
+    }).catch(() => {});
+  }
 
   // Render defaults immediately so the UI is clickable even before backend IPC finishes
   renderProfiles();
@@ -969,9 +1087,9 @@ async function init() {
     loadPresetIntoEditor(state.selectedPresetIdx);
     renderSettings();
   } catch (err) {
-    setStatus(`Backend init error: ${err.message || err}`);
+    setStatus(`Backend init error: ${err.message || err}`, "error");
   }
-  probeMouse();
+  probeMouse(false);
 }
 
 window.addEventListener("error", (e) => {

@@ -21,7 +21,11 @@ use std::path::PathBuf;
 use std::sync::{Arc, RwLock};
 use tauri::menu::{Menu, MenuItem, PredefinedMenuItem, Submenu};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
-use tauri::{AppHandle, Manager, RunEvent, State, WebviewUrl, WebviewWindowBuilder};
+use tauri::window::{Effect, EffectsBuilder};
+use tauri::{
+    AppHandle, Emitter, Manager, RunEvent, State, Theme, WebviewUrl, WebviewWindowBuilder,
+    WindowEvent,
+};
 
 pub struct SharedAppState {
     pub config_path: PathBuf,
@@ -63,6 +67,33 @@ impl SharedAppState {
     }
 }
 
+fn build_settings_window(handle: &AppHandle) {
+    let builder = WebviewWindowBuilder::new(handle, "main", WebviewUrl::App("index.html".into()))
+        .title("Rayzer Synapse Lite")
+        .inner_size(1020.0, 700.0)
+        .min_inner_size(880.0, 600.0)
+        .center()
+        .focused(true)
+        .resizable(true)
+        .transparent(true)
+        .theme(Some(Theme::Dark));
+
+    if let Ok(win) = builder.build() {
+        let _ = win.set_effects(EffectsBuilder::new().effect(Effect::Mica).build());
+        if let Some(st) = handle.try_state::<Arc<SharedAppState>>() {
+            st.remapper.set_ui_listening(true);
+        }
+        let h_close = handle.clone();
+        win.on_window_event(move |event| {
+            if matches!(event, WindowEvent::Destroyed) {
+                if let Some(st) = h_close.try_state::<Arc<SharedAppState>>() {
+                    st.remapper.set_ui_listening(false);
+                }
+            }
+        });
+    }
+}
+
 fn open_or_focus_settings_window(app: &AppHandle) {
     if let Some(win) = app.get_webview_window("main") {
         let _ = win.unminimize();
@@ -74,14 +105,7 @@ fn open_or_focus_settings_window(app: &AppHandle) {
     // Recreate WebView2 window on a separate thread to avoid synchronous tray-hook deadlocks on Windows
     let handle = app.clone();
     std::thread::spawn(move || {
-        let _ = WebviewWindowBuilder::new(&handle, "main", WebviewUrl::App("index.html".into()))
-            .title("Rayzer Synapse Lite")
-            .inner_size(980.0, 680.0)
-            .min_inner_size(860.0, 580.0)
-            .center()
-            .focused(true)
-            .resizable(true)
-            .build();
+        build_settings_window(&handle);
     });
 }
 
@@ -268,15 +292,26 @@ pub fn run() {
     let config_arc = Arc::new(RwLock::new(initial_cfg.clone()));
     let lighting_arc = Arc::new(RazerLightingController::new(&initial_cfg.device));
 
-    // Weak self-reference pattern for lighting_next mouse button callback
+    // Weak self-reference pattern for lighting_next and live UI button pulse
     let shared_slot: Arc<RwLock<Option<Arc<SharedAppState>>>> = Arc::new(RwLock::new(None));
+    let app_handle_slot: Arc<RwLock<Option<AppHandle>>> = Arc::new(RwLock::new(None));
     let slot_cb = shared_slot.clone();
+    let trigger_app_slot = app_handle_slot.clone();
     let remapper = MouseRemapper::start(
         config_arc.clone(),
         Arc::new(move || {
             if let Ok(g) = slot_cb.read() {
                 if let Some(st) = g.as_ref() {
                     st.cycle_lighting();
+                }
+            }
+        }),
+        Arc::new(move |trigger| {
+            if let Ok(g) = trigger_app_slot.read() {
+                if let Some(app) = g.as_ref() {
+                    if let Some(win) = app.get_webview_window("main") {
+                        let _ = win.emit("mouse-trigger", trigger);
+                    }
                 }
             }
         }),
@@ -342,10 +377,12 @@ pub fn run() {
             get_config_path,
         ])
         .setup(move |app| {
-            if start_minimized {
-                if let Some(win) = app.get_webview_window("main") {
-                    let _ = win.close();
-                }
+            if let Ok(mut g) = app_handle_slot.write() {
+                *g = Some(app.handle().clone());
+            }
+            // Only create WebView2 window when not started with --minimized (keeps startup at ~4 MB)
+            if !start_minimized {
+                build_settings_window(app.handle());
             }
 
             let menu = build_tray_menu(app.handle(), &state_for_setup)?;

@@ -8,10 +8,10 @@ Lightweight native **Rust + Tauri v2** Windows desktop app for Razer mouse butto
 # Core protocol & keycode tests (works offline on Linux/Windows/macOS)
 cargo test -p razer-core
 
-# Frontend syntax check
-node --check ui/app.js
+# Frontend typecheck & production build (Vite + React + Tailwind v4 + shadcn/ui)
+cd frontend && npm run build
 
-# Full Windows desktop build (requires Windows MSVC toolchain + Tauri v2 CLI)
+# Full Windows desktop build (requires Node.js + Windows MSVC toolchain + Tauri v2 CLI)
 .\build.ps1
 ```
 

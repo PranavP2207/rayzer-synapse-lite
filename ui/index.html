@@ -305,11 +305,33 @@
         <div class="settings-stack">
           <div class="setting-row">
             <div>
+              <div class="setting-title-row">
+                <span class="setting-title">Administrator Mode</span>
+                <span id="admin-status-pill" class="status-pill">Standard</span>
+              </div>
+              <div id="admin-status-desc" class="setting-desc">Required by Windows (UIPI) so mouse remapping &amp; app switching work while Administrator windows like Task Manager are focused.</div>
+            </div>
+            <button id="btn-restart-admin" class="btn btn-subtle" type="button">Restart as Admin</button>
+          </div>
+
+          <div class="setting-row">
+            <div>
               <div class="setting-title">Start silently with Windows</div>
-              <div class="setting-desc">Registers <code>HKCU\...\Run</code> with <code>--minimized</code> so Rayzer Lite boots straight to the system tray.</div>
+              <div class="setting-desc">Boots Rayzer Lite straight to the system tray (<code>--minimized</code>) via Registry Run or Task Scheduler.</div>
             </div>
             <label class="switch" aria-label="Start with Windows">
               <input id="setting-startup" type="checkbox" />
+              <span class="switch-track"></span>
+            </label>
+          </div>
+
+          <div class="setting-row">
+            <div>
+              <div class="setting-title">Start elevated at login (no UAC prompt)</div>
+              <div id="elevated-startup-desc" class="setting-desc">Registers a Windows Task Scheduler logon task with highest privileges so Admin mode starts silently on boot (even on battery).</div>
+            </div>
+            <label class="switch" aria-label="Start elevated at login">
+              <input id="setting-elevated-startup" type="checkbox" disabled />
               <span class="switch-track"></span>
             </label>
           </div>

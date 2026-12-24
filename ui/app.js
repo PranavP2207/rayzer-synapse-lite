@@ -104,6 +104,8 @@ const mockStore = {
   config: structuredClone(DEFAULT_CONFIG),
   remappingEnabled: true,
   startupEnabled: false,
+  isElevated: false,
+  elevatedStartupEnabled: false,
 };
 
 async function invokeBackend(cmd, args = {}) {
@@ -139,10 +141,31 @@ async function invokeBackend(cmd, args = {}) {
       mockStore.remappingEnabled = Boolean(args.enabled);
       return mockStore.remappingEnabled;
     case "get_startup_enabled":
-      return mockStore.startupEnabled;
+      return mockStore.startupEnabled || mockStore.elevatedStartupEnabled;
     case "set_startup_enabled":
       mockStore.startupEnabled = Boolean(args.enabled);
+      if (!mockStore.startupEnabled) mockStore.elevatedStartupEnabled = false;
       return mockStore.startupEnabled;
+    case "get_elevation_status":
+      return {
+        is_elevated: mockStore.isElevated,
+        startup_enabled: mockStore.startupEnabled || mockStore.elevatedStartupEnabled,
+        elevated_startup_enabled: mockStore.elevatedStartupEnabled,
+      };
+    case "set_elevated_startup_enabled":
+      if (!mockStore.isElevated) {
+        throw new Error("Click 'Restart as Admin' first to enable UAC-free elevated startup.");
+      }
+      mockStore.elevatedStartupEnabled = Boolean(args.enabled);
+      mockStore.startupEnabled = true;
+      return {
+        is_elevated: mockStore.isElevated,
+        startup_enabled: mockStore.startupEnabled || mockStore.elevatedStartupEnabled,
+        elevated_startup_enabled: mockStore.elevatedStartupEnabled,
+      };
+    case "restart_as_admin":
+      mockStore.isElevated = true;
+      return null;
     case "get_config_path":
       return "%APPDATA%\\RayzerSynapseLite\\config.json";
     default:
@@ -575,6 +598,34 @@ function renderSettings() {
   $("setting-tx").value = d.transaction_id || "";
 }
 
+function renderElevationStatus(status) {
+  const elevated = Boolean(status && status.is_elevated);
+  const startupOn = Boolean(status && status.startup_enabled);
+  const elevStartupOn = Boolean(status && status.elevated_startup_enabled);
+
+  const pill = $("admin-status-pill");
+  pill.textContent = elevated ? "Administrator" : "Standard";
+  pill.classList.toggle("elevated", elevated);
+
+  const btn = $("btn-restart-admin");
+  btn.textContent = elevated ? "Running as Admin" : "Restart as Admin";
+  btn.disabled = elevated;
+
+  $("setting-startup").checked = startupOn;
+  const elevToggle = $("setting-elevated-startup");
+  elevToggle.checked = elevStartupOn;
+  elevToggle.disabled = !elevated;
+
+  $("elevated-startup-desc").textContent = elevated
+    ? "Registers a Windows Task Scheduler logon task with highest privileges so Admin mode starts silently on boot (even on battery)."
+    : "Click 'Restart as Admin' above first to enable UAC-free elevated startup at login.";
+
+  const badge = $("runtime-badge");
+  const baseText = isTauriRuntime() ? "Tauri v2 · Rust Core" : "Browser Preview Mode";
+  badge.textContent = elevated ? `${baseText} · Admin` : baseText;
+  badge.classList.toggle("elevated", elevated);
+}
+
 // --- Hardware Probe ---
 
 async function probeMouse() {
@@ -835,14 +886,42 @@ async function init() {
   });
 
   // Settings actions
+  $("btn-restart-admin").addEventListener("click", async () => {
+    setStatus("Requesting Administrator permission…");
+    try {
+      await invokeBackend("restart_as_admin");
+      if (!isTauriRuntime()) {
+        renderElevationStatus(await invokeBackend("get_elevation_status"));
+        setStatus("Preview switched to Administrator mode.");
+      }
+    } catch (err) {
+      setStatus(`Elevation failed: ${err.message || err}`);
+    }
+  });
+
   $("setting-startup").addEventListener("change", async (e) => {
     try {
       const enabled = await invokeBackend("set_startup_enabled", { enabled: e.target.checked });
-      e.target.checked = enabled;
+      renderElevationStatus(await invokeBackend("get_elevation_status"));
       setStatus(enabled ? "Auto-start with Windows enabled." : "Auto-start with Windows disabled.");
     } catch (err) {
       e.target.checked = !e.target.checked;
-      setStatus(`Startup toggle failed: ${err}`);
+      setStatus(`Startup toggle failed: ${err.message || err}`);
+    }
+  });
+
+  $("setting-elevated-startup").addEventListener("change", async (e) => {
+    try {
+      const status = await invokeBackend("set_elevated_startup_enabled", { enabled: e.target.checked });
+      renderElevationStatus(status);
+      setStatus(
+        status.elevated_startup_enabled
+          ? "Elevated Task Scheduler startup enabled (no UAC prompt at login)."
+          : "Elevated startup disabled (reverted to standard startup)."
+      );
+    } catch (err) {
+      e.target.checked = !e.target.checked;
+      setStatus(`Elevated startup failed: ${err.message || err}`);
     }
   });
 
@@ -875,7 +954,7 @@ async function init() {
     const remapOn = await invokeBackend("get_remapping_enabled");
     $("remap-enabled-toggle").checked = Boolean(remapOn);
     $("remap-state-text").textContent = remapOn ? "Active in tray" : "Paused";
-    $("setting-startup").checked = Boolean(await invokeBackend("get_startup_enabled"));
+    renderElevationStatus(await invokeBackend("get_elevation_status"));
     $("config-path-value").textContent = await invokeBackend("get_config_path");
 
     state.selectedPresetIdx = Math.min(

@@ -214,13 +214,41 @@ fn set_remapping_enabled(
 }
 
 #[tauri::command]
-fn get_startup_enabled() -> bool {
-    startup::is_startup_enabled()
+async fn get_startup_enabled() -> Result<bool, String> {
+    tauri::async_runtime::spawn_blocking(startup::is_startup_enabled)
+        .await
+        .map_err(|e| e.to_string())
 }
 
 #[tauri::command]
-fn set_startup_enabled(enabled: bool) -> Result<bool, String> {
-    startup::set_startup_enabled(enabled)
+async fn set_startup_enabled(enabled: bool) -> Result<bool, String> {
+    tauri::async_runtime::spawn_blocking(move || startup::set_startup_enabled(enabled))
+        .await
+        .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+async fn get_elevation_status() -> Result<startup::ElevationStatus, String> {
+    tauri::async_runtime::spawn_blocking(startup::get_elevation_status)
+        .await
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+async fn set_elevated_startup_enabled(enabled: bool) -> Result<startup::ElevationStatus, String> {
+    tauri::async_runtime::spawn_blocking(move || startup::set_elevated_startup_enabled(enabled))
+        .await
+        .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+async fn restart_as_admin(app: AppHandle, state: State<'_, Arc<SharedAppState>>) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(startup::restart_as_admin)
+        .await
+        .map_err(|e| e.to_string())??;
+    state.remapper.stop();
+    app.exit(0);
+    Ok(())
 }
 
 #[tauri::command]
@@ -231,6 +259,10 @@ fn get_config_path(state: State<'_, Arc<SharedAppState>>) -> String {
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     let start_minimized = std::env::args().any(|a| a == "--minimized");
+    if std::env::args().any(|a| a == "--elevated-restart") {
+        // Give the non-elevated instance a moment to release its single-instance lock & hooks
+        std::thread::sleep(std::time::Duration::from_millis(650));
+    }
     let config_path = default_config_path();
     let initial_cfg = load_config(&config_path);
     let config_arc = Arc::new(RwLock::new(initial_cfg.clone()));
@@ -304,6 +336,9 @@ pub fn run() {
             set_remapping_enabled,
             get_startup_enabled,
             set_startup_enabled,
+            get_elevation_status,
+            set_elevated_startup_enabled,
+            restart_as_admin,
             get_config_path,
         ])
         .setup(move |app| {

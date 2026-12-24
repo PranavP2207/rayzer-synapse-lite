@@ -212,7 +212,7 @@ export function App() {
             <span className="truncate text-sm font-semibold leading-tight">
               Rayzer Lite
             </span>
-            <span className="text-xs text-muted-foreground">v0.2 · Native Rust</span>
+            <span className="text-xs text-muted-foreground">v0.2.1 · Native Rust</span>
           </div>
         </div>
 

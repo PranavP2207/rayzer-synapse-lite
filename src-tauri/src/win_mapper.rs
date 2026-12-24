@@ -92,16 +92,15 @@ impl MouseRemapper {
     pub fn set_enabled(&self, val: bool) {
         self.enabled.store(val, Ordering::Relaxed);
         #[cfg(windows)]
-        if let Some(state) = win_impl::HOOK_STATE.get() {
-            if let Ok(mut map) = state.suppressed.lock() {
-                map.clear();
-            }
+        if !val {
+            win_impl::release_all_suppressed();
         }
     }
 
     pub fn stop(&self) {
         #[cfg(windows)]
         {
+            win_impl::release_all_suppressed();
             let tid = self.hook_tid.swap(0, Ordering::SeqCst);
             if tid != 0 {
                 unsafe {
@@ -137,19 +136,21 @@ mod win_impl {
         MOUSEEVENTF_XUP, MOUSEINPUT,
     };
     use windows_sys::Win32::UI::WindowsAndMessaging::{
-        BringWindowToTop, CallNextHookEx, DispatchMessageW, EnumWindows, GetForegroundWindow,
-        GetMessageW, GetWindow, GetWindowLongPtrW, GetWindowTextLengthW, GetWindowThreadProcessId,
-        IsIconic, IsWindowVisible, PeekMessageW, SetForegroundWindow, SetWindowsHookExW,
-        ShowWindow, TranslateMessage, UnhookWindowsHookEx, GWL_EXSTYLE, GW_OWNER, KBDLLHOOKSTRUCT,
-        LLKHF_INJECTED, LLMHF_INJECTED, MSG, MSLLHOOKSTRUCT, PM_NOREMOVE, SW_RESTORE,
-        WH_KEYBOARD_LL, WH_MOUSE_LL, WM_KEYDOWN, WM_KEYUP, WM_MBUTTONDOWN, WM_MBUTTONUP,
-        WM_MOUSEHWHEEL, WM_SYSKEYDOWN, WM_SYSKEYUP, WM_XBUTTONDOWN, WM_XBUTTONUP, WS_EX_APPWINDOW,
-        WS_EX_TOOLWINDOW, XBUTTON1, XBUTTON2,
+        AllowSetForegroundWindow, BringWindowToTop, CallNextHookEx, DispatchMessageW, EnumWindows,
+        GetForegroundWindow, GetMessageW, GetWindow, GetWindowLongPtrW, GetWindowTextLengthW,
+        GetWindowThreadProcessId, IsIconic, IsWindow, IsWindowVisible, PeekMessageW,
+        SetForegroundWindow, SetWindowsHookExW, ShowWindow, TranslateMessage, UnhookWindowsHookEx,
+        GWL_EXSTYLE, GW_OWNER, KBDLLHOOKSTRUCT, LLKHF_INJECTED, LLMHF_INJECTED, MSG,
+        MSLLHOOKSTRUCT, PM_NOREMOVE, SW_RESTORE, WH_KEYBOARD_LL, WH_MOUSE_LL, WM_KEYDOWN, WM_KEYUP,
+        WM_MBUTTONDOWN, WM_MBUTTONUP, WM_MOUSEHWHEEL, WM_SYSKEYDOWN, WM_SYSKEYUP, WM_XBUTTONDOWN,
+        WM_XBUTTONUP, WS_EX_APPWINDOW, WS_EX_TOOLWINDOW, XBUTTON1, XBUTTON2,
     };
 
     const HWHEEL_DEBOUNCE: Duration = Duration::from_millis(180);
     const CYCLE_SESSION_TIMEOUT: Duration = Duration::from_millis(3500);
     const KEY_REPEAT_STALE_TIMEOUT: Duration = Duration::from_secs(2);
+    const COMBO_HOLD_MS: u64 = 15;
+    const ASFW_ANY: u32 = u32::MAX;
 
     pub struct HookState {
         pub config: Arc<RwLock<AppConfig>>,
@@ -161,6 +162,20 @@ mod win_impl {
     }
 
     pub static HOOK_STATE: OnceLock<HookState> = OnceLock::new();
+
+    /// Releases any currently held `hold: true` hotkey actions so keys never stay stuck
+    /// when remapping is paused or the app shuts down.
+    pub fn release_all_suppressed() {
+        if let Some(state) = HOOK_STATE.get() {
+            if let Ok(mut map) = state.suppressed.lock() {
+                for (_, (action, _)) in map.drain() {
+                    if matches!(action, ActionConfig::Hotkey { hold: true, .. }) {
+                        let _ = state.tx.send(WorkerMsg::Action(action, TriggerPhase::Up));
+                    }
+                }
+            }
+        }
+    }
 
     fn get_exe_for_hwnd(hwnd: HWND) -> Option<String> {
         if hwnd.is_null() {
@@ -241,18 +256,35 @@ mod win_impl {
             return false;
         }
         unsafe {
+            if IsWindow(hwnd) == 0 {
+                return false;
+            }
+            if GetForegroundWindow() == hwnd {
+                return true;
+            }
             if IsIconic(hwnd) != 0 {
                 ShowWindow(hwnd, SW_RESTORE);
             }
-            // First try direct foreground switch without tangling thread input queues
-            let _ = BringWindowToTop(hwnd);
-            if SetForegroundWindow(hwnd) != 0 && GetForegroundWindow() == hwnd {
-                return true;
-            }
-            // Windows 11 Foreground Lock fallback: send an Alt key-up event to unlock SetForegroundWindow
-            send_inputs(&[make_key_input(0x12, true)]);
-            let _ = BringWindowToTop(hwnd);
+            // Unlock Windows Foreground Lock *before* calling SetForegroundWindow so Windows
+            // grants focus on the first call instead of failing and flashing the taskbar icon.
+            // KEYEVENTF_EXTENDEDKEY | KEYEVENTF_KEYUP on VK_MENU unlocks focus without opening
+            // the target app's Alt menu bar.
+            let _ = AllowSetForegroundWindow(ASFW_ANY);
+            let unlock = INPUT {
+                r#type: INPUT_KEYBOARD,
+                Anonymous: INPUT_0 {
+                    ki: KEYBDINPUT {
+                        wVk: 0x12,
+                        wScan: MapVirtualKeyW(0x12, MAPVK_VK_TO_VSC) as u16,
+                        dwFlags: KEYEVENTF_EXTENDEDKEY | KEYEVENTF_KEYUP,
+                        time: 0,
+                        dwExtraInfo: 0,
+                    },
+                },
+            };
+            send_inputs(&[unlock]);
             let ok = SetForegroundWindow(hwnd) != 0;
+            let _ = BringWindowToTop(hwnd);
             ok || GetForegroundWindow() == hwnd
         }
     }
@@ -290,52 +322,89 @@ mod win_impl {
     }
 
     fn send_key_combo(vks: &[u16]) {
-        let mut seq = Vec::with_capacity(vks.len() * 2);
-        for &vk in vks {
-            seq.push(make_key_input(vk, false));
+        if vks.is_empty() {
+            return;
         }
-        for &vk in vks.iter().rev() {
-            seq.push(make_key_input(vk, true));
+        let downs: Vec<INPUT> = vks.iter().map(|&vk| make_key_input(vk, false)).collect();
+        let ups: Vec<INPUT> = vks.iter().rev().map(|&vk| make_key_input(vk, true)).collect();
+        if vks.len() == 1 {
+            let mut seq = Vec::with_capacity(2);
+            seq.extend(downs);
+            seq.extend(ups);
+            send_inputs(&seq);
+            return;
         }
-        send_inputs(&seq);
+        // Brief hold on the worker thread ensures Windows shell shortcuts (Alt+Tab, Ctrl+Alt+Tab,
+        // Win+Tab, Win+Ctrl+Arrows) and games/Electron apps never drop zero-millisecond chords.
+        send_inputs(&downs);
+        std::thread::sleep(Duration::from_millis(COMBO_HOLD_MS));
+        send_inputs(&ups);
+    }
+
+    fn make_mouse_input(flags: u32, data: u32) -> INPUT {
+        INPUT {
+            r#type: INPUT_MOUSE,
+            Anonymous: INPUT_0 {
+                mi: MOUSEINPUT {
+                    dx: 0,
+                    dy: 0,
+                    mouseData: data,
+                    dwFlags: flags,
+                    time: 0,
+                    dwExtraInfo: 0,
+                },
+            },
+        }
     }
 
     fn send_mouse_cmd(command: &str) {
-        let steps: &[(u32, u32)] = match command.trim().to_ascii_lowercase().as_str() {
-            "double_click" => &[
-                (MOUSEEVENTF_LEFTDOWN, 0),
-                (MOUSEEVENTF_LEFTUP, 0),
-                (MOUSEEVENTF_LEFTDOWN, 0),
-                (MOUSEEVENTF_LEFTUP, 0),
-            ],
-            "middle_click" => &[(MOUSEEVENTF_MIDDLEDOWN, 0), (MOUSEEVENTF_MIDDLEUP, 0)],
-            "back" => &[
-                (MOUSEEVENTF_XDOWN, XBUTTON1 as u32),
-                (MOUSEEVENTF_XUP, XBUTTON1 as u32),
-            ],
-            "forward" => &[
-                (MOUSEEVENTF_XDOWN, XBUTTON2 as u32),
-                (MOUSEEVENTF_XUP, XBUTTON2 as u32),
-            ],
-            _ => &[],
-        };
-        let inputs: Vec<INPUT> = steps
-            .iter()
-            .map(|&(flags, data)| INPUT {
-                r#type: INPUT_MOUSE,
-                Anonymous: INPUT_0 {
-                    mi: MOUSEINPUT {
-                        dx: 0,
-                        dy: 0,
-                        mouseData: data,
-                        dwFlags: flags,
-                        time: 0,
-                        dwExtraInfo: 0,
-                    },
-                },
-            })
-            .collect();
-        send_inputs(&inputs);
+        match command.trim().to_ascii_lowercase().as_str() {
+            "double_click" => {
+                send_inputs(&[
+                    make_mouse_input(MOUSEEVENTF_LEFTDOWN, 0),
+                    make_mouse_input(MOUSEEVENTF_LEFTUP, 0),
+                ]);
+                std::thread::sleep(Duration::from_millis(COMBO_HOLD_MS));
+                send_inputs(&[
+                    make_mouse_input(MOUSEEVENTF_LEFTDOWN, 0),
+                    make_mouse_input(MOUSEEVENTF_LEFTUP, 0),
+                ]);
+            }
+            "middle_click" => send_inputs(&[
+                make_mouse_input(MOUSEEVENTF_MIDDLEDOWN, 0),
+                make_mouse_input(MOUSEEVENTF_MIDDLEUP, 0),
+            ]),
+            "back" => send_inputs(&[
+                make_mouse_input(MOUSEEVENTF_XDOWN, XBUTTON1 as u32),
+                make_mouse_input(MOUSEEVENTF_XUP, XBUTTON1 as u32),
+            ]),
+            "forward" => send_inputs(&[
+                make_mouse_input(MOUSEEVENTF_XDOWN, XBUTTON2 as u32),
+                make_mouse_input(MOUSEEVENTF_XUP, XBUTTON2 as u32),
+            ]),
+            _ => {}
+        }
+    }
+
+    fn split_command_line(cmd: &str) -> Vec<String> {
+        let mut parts = Vec::new();
+        let mut cur = String::new();
+        let mut in_quotes = false;
+        for ch in cmd.chars() {
+            match ch {
+                '"' => in_quotes = !in_quotes,
+                c if c.is_whitespace() && !in_quotes => {
+                    if !cur.is_empty() {
+                        parts.push(std::mem::take(&mut cur));
+                    }
+                }
+                c => cur.push(c),
+            }
+        }
+        if !cur.is_empty() {
+            parts.push(cur);
+        }
+        parts
     }
 
     pub fn worker_loop(
@@ -371,17 +440,8 @@ mod win_impl {
             }
 
             match action {
-                ActionConfig::SwitchApp => {
-                    let fg = unsafe { GetForegroundWindow() as isize };
-                    let wins = list_switchable_windows();
-                    let switched = wins
-                        .into_iter()
-                        .find(|(h, _)| *h != fg)
-                        .is_some_and(|(other, _)| activate_window(other));
-                    if !switched {
-                        send_key_combo(&[0x12, 0x09]); // Alt+Tab fallback
-                    }
-                }
+                ActionConfig::SwitchApp => send_key_combo(&[0x12, 0x09]), // Native Alt+Tab
+                ActionConfig::AppSwitcher => send_key_combo(&[0x11, 0x12, 0x09]), // Native Ctrl+Alt+Tab
                 ActionConfig::CycleApps { direction } => {
                     let step: isize = if matches!(
                         direction.to_ascii_lowercase().as_str(),
@@ -415,7 +475,12 @@ mod win_impl {
                 ActionConfig::DesktopPrev => send_key_combo(&[0x5B, 0x11, 0x25]),
                 ActionConfig::DesktopNext => send_key_combo(&[0x5B, 0x11, 0x27]),
                 ActionConfig::FocusApp { exe, launch } => {
-                    let target = exe.trim().to_ascii_lowercase();
+                    let raw = exe.trim().to_ascii_lowercase();
+                    let target = if raw.ends_with(".exe") {
+                        raw
+                    } else {
+                        format!("{raw}.exe")
+                    };
                     let matches: Vec<isize> = list_switchable_windows()
                         .into_iter()
                         .filter(|(_, e)| *e == target)
@@ -430,7 +495,7 @@ mod win_impl {
                             .unwrap_or(matches[0]);
                         activate_window(next);
                     } else if let Some(cmd_str) = launch {
-                        let parts: Vec<&str> = cmd_str.split_whitespace().collect();
+                        let parts = split_command_line(&cmd_str);
                         if let Some((prog, args)) = parts.split_first() {
                             let _ = Command::new(prog).args(args).spawn();
                         }
@@ -570,9 +635,16 @@ mod win_impl {
                                 if let Ok(mut last) = state.last_hwheel.lock() {
                                     if last.elapsed() > HWHEEL_DEBOUNCE {
                                         *last = Instant::now();
+                                        // Tilt wheel has no release event; fire hold hotkeys as taps
+                                        let normalized = match action {
+                                            ActionConfig::Hotkey { keys, hold: true } => {
+                                                ActionConfig::Hotkey { keys, hold: false }
+                                            }
+                                            other => other,
+                                        };
                                         let _ = state
                                             .tx
-                                            .send(WorkerMsg::Action(action, TriggerPhase::Down));
+                                            .send(WorkerMsg::Action(normalized, TriggerPhase::Down));
                                     }
                                 }
                                 return 1; // always suppress raw hwheel when bound

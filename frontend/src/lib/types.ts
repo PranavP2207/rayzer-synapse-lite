@@ -1,6 +1,7 @@
 export type ActionConfig =
   | { type: "passthrough" }
   | { type: "switch_app" }
+  | { type: "app_switcher" }
   | { type: "cycle_apps"; direction: "next" | "prev" }
   | { type: "task_view" }
   | { type: "desktop_prev" }
@@ -79,6 +80,7 @@ export const BUTTON_CATALOG: ButtonMeta[] = [
 export const ACTION_OPTIONS = [
   { key: "passthrough", label: "Default (No Remap)" },
   { key: "switch_app", label: "Switch to Previous App (Alt+Tab)" },
+  { key: "app_switcher", label: "App Switcher Overlay (Ctrl+Alt+Tab)" },
   { key: "cycle_apps_next", label: "Cycle Open Apps (Next)" },
   { key: "cycle_apps_prev", label: "Cycle Open Apps (Previous)" },
   { key: "task_view", label: "Open Task View (Win+Tab)" },
@@ -129,7 +131,7 @@ export const DEFAULT_CONFIG: AppConfig = {
   },
   bindings: {
     xbutton1: { type: "switch_app" },
-    xbutton2: { type: "cycle_apps", direction: "next" },
+    xbutton2: { type: "app_switcher" },
     middle: { type: "passthrough" },
     hwheel_left: { type: "passthrough" },
     hwheel_right: { type: "passthrough" },

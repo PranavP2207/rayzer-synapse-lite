@@ -55,6 +55,7 @@ impl DeviceConfig {
 pub enum ActionConfig {
     Passthrough,
     SwitchApp,
+    AppSwitcher,
     CycleApps {
         #[serde(default = "default_next")]
         direction: String,
@@ -263,10 +264,7 @@ impl Default for AppConfig {
     fn default() -> Self {
         let mut bindings = BTreeMap::new();
         bindings.insert("xbutton1".into(), ActionConfig::SwitchApp);
-        bindings.insert(
-            "xbutton2".into(),
-            ActionConfig::CycleApps { direction: "next".into() },
-        );
+        bindings.insert("xbutton2".into(), ActionConfig::AppSwitcher);
         bindings.insert("middle".into(), ActionConfig::Passthrough);
         bindings.insert("hwheel_left".into(), ActionConfig::Passthrough);
         bindings.insert("hwheel_right".into(), ActionConfig::Passthrough);

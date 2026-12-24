@@ -75,7 +75,9 @@ interface ButtonsViewProps {
 
 const ACTION_HINTS: Record<string, string> = {
   switch_app:
-    "Instantly toggles between your two most recent desktop or UWP windows using Win32 activation (with Alt+Tab fallback).",
+    "Sends a native Windows Alt+Tab shortcut to cleanly flip between your two most recent apps with zero taskbar flashing.",
+  app_switcher:
+    "Opens the native Windows Alt+Tab overlay (Ctrl+Alt+Tab) and keeps it open until you click a window or press Esc.",
   cycle_apps_next:
     "Walks forward through every open visible window without bouncing between the top two.",
   cycle_apps_prev: "Walks backward through every open visible window.",
@@ -124,24 +126,25 @@ export function ButtonsView({
       ? config.bindings
       : (config.per_app_bindings[activeProfile] ?? {})
 
-  const currentAction = currentMap[selectedButton] ?? { type: "passthrough" }
+  const storedAction = currentMap[selectedButton]
 
   React.useEffect(() => {
-    const key = actionToUiKey(currentAction)
+    const action = storedAction ?? { type: "passthrough" as const }
+    const key = actionToUiKey(action)
     setUiActionKey(key)
     setRecordingKeys(false)
-    if (currentAction.type === "hotkey") {
-      setHotkeyText(currentAction.keys || "ctrl+shift+t")
-      setHotkeyHold(Boolean(currentAction.hold))
-    } else if (currentAction.type === "focus_app") {
-      setFocusExe(currentAction.exe || "")
-      setFocusLaunch(currentAction.launch || "")
-    } else if (currentAction.type === "media") {
-      setMediaCmd(currentAction.command || "play_pause")
-    } else if (currentAction.type === "mouse") {
-      setMouseCmd(currentAction.command || "double_click")
+    if (action.type === "hotkey") {
+      setHotkeyText(action.keys || "ctrl+shift+t")
+      setHotkeyHold(Boolean(action.hold))
+    } else if (action.type === "focus_app") {
+      setFocusExe(action.exe || "")
+      setFocusLaunch(action.launch || "")
+    } else if (action.type === "media") {
+      setMediaCmd(action.command || "play_pause")
+    } else if (action.type === "mouse") {
+      setMouseCmd(action.command || "double_click")
     }
-  }, [selectedButton, activeProfile, currentAction])
+  }, [selectedButton, activeProfile, storedAction])
 
   React.useEffect(() => {
     if (!recordingKeys) return
@@ -188,6 +191,7 @@ export function ButtonsView({
       case "cycle_apps_prev":
         return { type: "cycle_apps", direction: "prev" }
       case "switch_app":
+      case "app_switcher":
       case "task_view":
       case "desktop_prev":
       case "desktop_next":

@@ -3,7 +3,6 @@ name: Build Windows App
 on:
   push:
     branches:
-      - init-release
       - main
     tags:
       - "v*"

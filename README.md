@@ -1,17 +1,32 @@
 <div align="center">
 
-# Rayzer Synapse Lite
+<h1>
+  <img src="./docs/assets/logo.svg" alt="Rayzer Synapse Lite logo" width="44" height="44" align="center" />
+  &nbsp;Rayzer Synapse Lite
+</h1>
 
 **Ultra-lightweight, open-source Windows companion for Razer mice — smart button remapping & direct USB HID RGB lighting without Razer Synapse.**
 
 [![Latest Release](https://img.shields.io/github/v/release/PranavP2207/rayzer-synapse-lite?style=flat-square&color=44d62c)](https://github.com/PranavP2207/rayzer-synapse-lite/releases/latest)
-[![Build Windows App](https://img.shields.io/github/actions/workflow/status/PranavP2207/rayzer-synapse-lite/build.yml?branch=init-release&style=flat-square)](https://github.com/PranavP2207/rayzer-synapse-lite/actions)
+[![Build Windows App](https://img.shields.io/github/actions/workflow/status/PranavP2207/rayzer-synapse-lite/build.yml?branch=main&style=flat-square)](https://github.com/PranavP2207/rayzer-synapse-lite/actions)
 [![Platform](https://img.shields.io/badge/platform-Windows%2010%20%2F%2011%20x64-0078D6?style=flat-square)](https://github.com/PranavP2207/rayzer-synapse-lite/releases)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue?style=flat-square)](./LICENSE)
 
 **~4 MB RAM in the system tray** · **100% offline** · **No accounts or telemetry** · **No kernel drivers**
 
+<br />
+
+<img src="./docs/assets/screenshot-buttons.png" alt="Rayzer Synapse Lite — Mouse Buttons & Interactive Map" width="820" />
+
 </div>
+
+---
+
+## Screenshots
+
+| RGB Lighting (Direct USB HID Protocol 2.5) | Settings, Administrator Mode & Startup |
+| :---: | :---: |
+| <img src="./docs/assets/screenshot-lighting.png" alt="RGB Lighting Editor" width="100%" /> | <img src="./docs/assets/screenshot-settings.png" alt="Settings & Administrator Mode" width="100%" /> |
 
 ---
 
